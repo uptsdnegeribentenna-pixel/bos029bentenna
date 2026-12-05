@@ -27,6 +27,8 @@ import {
 } from './src/utils/bosLogic';
 import {
   extractArkasOrFallback,
+  extractMultipleArkasPdfs,
+  type MultiPdfInputEntry,
   type PdfTextToken,
 } from './src/utils/arkasPdfExtractor';
 
@@ -73,7 +75,7 @@ function sha256Hex(value: string): string {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '25mb' }));
+  app.use(express.json({ limit: '50mb' }));
 
   let state = loadState();
 
@@ -513,9 +515,18 @@ async function startServer() {
     const addedSpjs: SpjDocumentPackage[] = [];
 
     for (const rawTx of transactions) {
-      const noBukti = existingNoBukti.has(rawTx.noBukti)
-        ? `${rawTx.noBukti}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`
-        : rawTx.noBukti;
+      let noBukti = rawTx.noBukti;
+      if (existingNoBukti.has(noBukti)) {
+        const monthPart = rawTx.tanggal?.slice(5, 7);
+        const withMonth = monthPart ? `${rawTx.noBukti}-B${monthPart}` : `${rawTx.noBukti}-2`;
+        if (!existingNoBukti.has(withMonth)) {
+          noBukti = withMonth;
+        } else {
+          let seq = 2;
+          while (existingNoBukti.has(`${rawTx.noBukti}-${seq}`)) seq++;
+          noBukti = `${rawTx.noBukti}-${seq}`;
+        }
+      }
       existingNoBukti.add(noBukti);
 
       const tx: BkuTransaction = {
@@ -663,59 +674,57 @@ async function startServer() {
 
   app.post('/api/pdf/extract-bundle', async (req, res) => {
     try {
-      const { rapbsFileBase64, bkuFileBase64, groupByNoBukti } = req.body as {
+      const { files, rapbsFileBase64, bkuFileBase64, groupByNoBukti } = req.body as {
+        files?: Array<{ name?: string; base64?: string; hint?: 'rapbs' | 'bku' | 'auto' }>;
         rapbsFileBase64?: string;
         bkuFileBase64?: string;
         groupByNoBukti?: boolean;
       };
 
-      if (!rapbsFileBase64 && !bkuFileBase64) {
+      const queuedInputs: Array<{ name: string; base64: string; hint?: 'rapbs' | 'bku' | 'auto' }> = [];
+      if (Array.isArray(files)) {
+        files.forEach((f, idx) => {
+          if (f?.base64) {
+            queuedInputs.push({
+              name: f.name || `Dokumen-${idx + 1}.pdf`,
+              base64: f.base64,
+              hint: f.hint || 'auto',
+            });
+          }
+        });
+      }
+      if (queuedInputs.length === 0) {
+        if (rapbsFileBase64) {
+          queuedInputs.push({ name: 'RAPBS.pdf', base64: rapbsFileBase64, hint: 'rapbs' });
+        }
+        if (bkuFileBase64) {
+          queuedInputs.push({ name: 'BKU.pdf', base64: bkuFileBase64, hint: 'bku' });
+        }
+      }
+
+      if (queuedInputs.length === 0) {
         res.status(400).json({ error: 'Unggah minimal satu file PDF (RAPBS dan/atau BKU Bulanan).' });
         return;
       }
 
-      let schoolPatch: Partial<SchoolProfile> = {};
-      let rapbsItems: RapbsItem[] = [];
-      let transactions: BkuTransaction[] = [];
-      let bkuSummary = undefined;
-      const warnings: string[] = [];
-
-      if (rapbsFileBase64) {
-        const rapbsData = await readPdfTokensAndText(rapbsFileBase64);
-        const rapbsRes = extractArkasOrFallback(rapbsData.pagesTokens, rapbsData.flatText, 'rapbs', {
-          groupByNoBukti: groupByNoBukti !== false,
+      const entries: MultiPdfInputEntry[] = [];
+      for (const item of queuedInputs) {
+        const pdfData = await readPdfTokensAndText(item.base64);
+        entries.push({
+          name: item.name,
+          pagesTokens: pdfData.pagesTokens,
+          flatText: pdfData.flatText,
+          hint: item.hint,
         });
-        schoolPatch = { ...schoolPatch, ...rapbsRes.schoolPatch };
-        rapbsItems = [...rapbsItems, ...rapbsRes.rapbsItems];
-        transactions = [...transactions, ...rapbsRes.transactions];
-        warnings.push(...rapbsRes.warnings);
       }
 
-      if (bkuFileBase64) {
-        const bkuData = await readPdfTokensAndText(bkuFileBase64);
-        const bkuRes = extractArkasOrFallback(bkuData.pagesTokens, bkuData.flatText, 'bku', {
-          groupByNoBukti: groupByNoBukti !== false,
-        });
-        // Merge metadata without overwriting fuller RAPBS metadata with partial BKU values
-        for (const [k, v] of Object.entries(bkuRes.schoolPatch)) {
-          if (v && !(schoolPatch as Record<string, unknown>)[k]) {
-            (schoolPatch as Record<string, unknown>)[k] = v;
-          }
-        }
-        rapbsItems = [...rapbsItems, ...bkuRes.rapbsItems];
-        transactions = [...transactions, ...bkuRes.transactions];
-        if (bkuRes.bkuSummary) bkuSummary = bkuRes.bkuSummary;
-        warnings.push(...bkuRes.warnings);
-      }
+      const result = extractMultipleArkasPdfs(entries, {
+        groupByNoBukti: groupByNoBukti !== false,
+      });
 
       res.json({
         method: 'local_arkas_bundle',
-        documentType: rapbsFileBase64 && bkuFileBase64 ? 'bundle' : rapbsFileBase64 ? 'rapbs' : 'bku',
-        schoolPatch,
-        rapbsItems,
-        transactions,
-        bkuSummary,
-        warnings,
+        ...result,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Gagal membaca bundle PDF.';
@@ -734,7 +743,8 @@ async function startServer() {
     }
 
     try {
-      const { fileBase64, rapbsFileBase64, bkuFileBase64, docType } = req.body as {
+      const { files, fileBase64, rapbsFileBase64, bkuFileBase64, docType } = req.body as {
+        files?: Array<{ name?: string; base64?: string; hint?: string }>;
         fileName?: string;
         fileBase64?: string;
         rapbsFileBase64?: string;
@@ -743,15 +753,25 @@ async function startServer() {
       };
 
       const pdfParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
-      for (const raw of [fileBase64, rapbsFileBase64, bkuFileBase64]) {
-        if (raw) {
-          pdfParts.push({
-            inlineData: {
-              mimeType: 'application/pdf',
-              data: raw.replace(/^data:application\/pdf;base64,/, ''),
-            },
-          });
+      const rawInputs: string[] = [];
+      if (Array.isArray(files)) {
+        for (const f of files) {
+          if (f?.base64) rawInputs.push(f.base64);
         }
+      }
+      if (rawInputs.length === 0) {
+        for (const raw of [fileBase64, rapbsFileBase64, bkuFileBase64]) {
+          if (raw) rawInputs.push(raw);
+        }
+      }
+
+      for (const raw of rawInputs) {
+        pdfParts.push({
+          inlineData: {
+            mimeType: 'application/pdf',
+            data: raw.replace(/^data:application\/pdf;base64,/, ''),
+          },
+        });
       }
 
       if (pdfParts.length === 0) {
@@ -769,13 +789,7 @@ async function startServer() {
       });
 
       const prompt = `Anda adalah auditor keuangan sekolah Indonesia ahli ARKAS/BOS.
-Ekstrak seluruh data pengeluaran dari dokumen PDF ${
-        rapbsFileBase64 && bkuFileBase64
-          ? 'gabungan RAPBS Bulanan dan Buku Kas Umum (BKU) Bulanan'
-          : docType === 'rapbs'
-          ? 'RAPBS/RKAS'
-          : 'Buku Kas Umum (BKU) atau RAPBS'
-      } ini.
+Ekstrak seluruh data pengeluaran dari ${pdfParts.length > 1 ? `${pdfParts.length} dokumen PDF (RAPBS Bulanan dan/atau Buku Kas Umum Bulanan)` : docType === 'rapbs' ? 'dokumen PDF RAPBS/RKAS' : 'dokumen PDF Buku Kas Umum (BKU) atau RAPBS'} ini.
 Kembalikan JSON terstruktur:
 - documentType: "bundle" jika mencakup RAPBS dan BKU, "bku" jika hanya transaksi BKU, atau "rapbs" jika hanya pagu RAPBS.
 - schoolPatch: identitas sekolah & penandatangan jika terlihat di dokumen (namaSekolah, npsn, alamat, kabupaten, provinsi, namaKepalaSekolah, nipKepalaSekolah, namaBendahara, nipBendahara, paguTotalBos).

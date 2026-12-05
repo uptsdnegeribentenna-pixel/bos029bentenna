@@ -258,3 +258,55 @@ test('extractArkasOrFallback accurately parses real ARKAS RAPBS and BKU Bulanan 
   assert.equal(bpu01.items.length, 5);
   assert.equal(bpu01.jumlahBruto, 1325000);
 });
+
+test('extractMultipleArkasPdfs handles multiple selected PDFs with auto-detection and unique IDs', async () => {
+  const fs = await import('node:fs');
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  const { extractMultipleArkasPdfs } = await import('./arkasPdfExtractor');
+
+  async function readTokens(filePath: string) {
+    const bytes = new Uint8Array(fs.readFileSync(filePath));
+    const pdf = await getDocumentProxy(bytes);
+    const { text } = await extractText(pdf, { mergePages: true });
+    const pagesTokens = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const tokens = [];
+      for (const item of content.items as Array<{ str?: string; transform: number[] }>) {
+        const str = (item.str || '').trim();
+        if (!str) continue;
+        tokens.push({ x: Math.round(item.transform[4]), y: Math.round(item.transform[5]), str });
+      }
+      pagesTokens.push(tokens);
+    }
+    return { pagesTokens, flatText: text || '' };
+  }
+
+  const rapbsData = await readTokens('public/assets/aistudio/Januari_2026_060a4fcc.pdf');
+  const bkuData = await readTokens('public/assets/aistudio/KAS_UMU_MART_2026_613e228c.pdf');
+
+  // Test passing multiple files including repeated month/duplicate entries
+  const batch = extractMultipleArkasPdfs(
+    [
+      { name: 'BKU_Maret_2026.pdf', ...bkuData, hint: 'auto' },
+      { name: 'RAPBS_Januari_2026.pdf', ...rapbsData, hint: 'auto' },
+      { name: 'RAPBS_Januari_Copy.pdf', ...rapbsData, hint: 'auto' },
+    ],
+    { groupByNoBukti: true }
+  );
+
+  assert.equal(batch.documentType, 'bundle');
+  assert.equal(batch.fileReports?.length, 3);
+  assert.equal(batch.schoolPatch.npsn, '40307113');
+  assert.equal(batch.schoolPatch.namaKepalaSekolah, 'Yanto Priyatmo, S.Pd.');
+  assert.equal(batch.schoolPatch.paguTotalBos, 225150000);
+  assert.equal(batch.rapbsItems.length, 34);
+  assert.equal(batch.transactions.length, 44);
+  assert.equal(batch.bkuSummaries?.length, 1);
+
+  const uniqueRapbsIds = new Set(batch.rapbsItems.map((r) => r.id));
+  const uniqueTxIds = new Set(batch.transactions.map((t) => t.id));
+  assert.equal(uniqueRapbsIds.size, 34);
+  assert.equal(uniqueTxIds.size, 44);
+});

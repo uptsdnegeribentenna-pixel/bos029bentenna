@@ -176,11 +176,23 @@ export interface BkuCashSummary {
   taxEntriesCount: number;
 }
 
+export interface PdfFileExtractionReport {
+  fileName: string;
+  detectedType: 'bku' | 'rapbs' | 'unknown';
+  rapbsCount: number;
+  transactionCount: number;
+  totalNilai: number;
+  periode?: string;
+  warnings: string[];
+}
+
 export interface ArkasExtractResult {
   documentType: 'bku' | 'rapbs' | 'bundle';
   schoolPatch: Partial<SchoolProfile>;
   rapbsItems: RapbsItem[];
   transactions: BkuTransaction[];
   bkuSummary?: BkuCashSummary;
+  bkuSummaries?: BkuCashSummary[];
+  fileReports?: PdfFileExtractionReport[];
   warnings: string[];
 }

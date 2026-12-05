@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
   Download,
+  FilePlus2,
   FileSpreadsheet,
   FileText,
   FileUp,
@@ -13,6 +14,7 @@ import {
 import type {
   BkuCashSummary,
   BkuTransaction,
+  PdfFileExtractionReport,
   RapbsItem,
   SchoolProfile,
 } from '../types/bos';
@@ -30,17 +32,42 @@ interface BkuRapbsImporterProps {
   onNavigateSpj: () => void;
 }
 
-interface SelectedPdfFile {
+type FileHint = 'auto' | 'rapbs' | 'bku';
+
+interface QueuedPdfFile {
+  id: string;
   name: string;
+  size: number;
   base64: string;
+  hint: FileHint;
+}
+
+function readFileBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      resolve(result.split(',')[1] || '');
+    };
+    reader.onerror = () => reject(new Error(`Gagal membaca file ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(0)} KB`;
+  return `${(kb / 1024).toFixed(1)} MB`;
 }
 
 export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
   onCommitImport,
   onNavigateSpj,
 }) => {
-  const [rapbsFile, setRapbsFile] = useState<SelectedPdfFile | null>(null);
-  const [bkuFile, setBkuFile] = useState<SelectedPdfFile | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<QueuedPdfFile[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
   const [groupByNoBukti, setGroupByNoBukti] = useState(true);
 
   const [pasteDocType, setPasteDocType] = useState<'bku' | 'rapbs'>('bku');
@@ -52,7 +79,8 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
 
   const [schoolPatch, setSchoolPatch] = useState<Partial<SchoolProfile>>({});
   const [applySchoolPatch, setApplySchoolPatch] = useState(true);
-  const [bkuSummary, setBkuSummary] = useState<BkuCashSummary | null>(null);
+  const [bkuSummaries, setBkuSummaries] = useState<BkuCashSummary[]>([]);
+  const [fileReports, setFileReports] = useState<PdfFileExtractionReport[]>([]);
 
   const [parsedTxs, setParsedTxs] = useState<BkuTransaction[]>([]);
   const [parsedRapbs, setParsedRapbs] = useState<RapbsItem[]>([]);
@@ -61,34 +89,65 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
   const [committing, setCommitting] = useState(false);
   const [commitMessage, setCommitMessage] = useState<string | null>(null);
 
-  const readFileAsBase64 = (
-    file: File,
-    onLoaded: (selected: SelectedPdfFile) => void
-  ) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const b64 = result.split(',')[1] || '';
-      onLoaded({ name: file.name, base64: b64 });
-    };
-    reader.readAsDataURL(file);
-  };
+  const appendPdfFiles = async (fileList: FileList | File[]) => {
+    const pdfs = Array.from(fileList).filter(
+      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    );
+    if (pdfs.length === 0) {
+      setError('Hanya file berformat PDF (.pdf) yang didukung.');
+      return;
+    }
 
-  const handlePdfSelect = (
-    target: 'rapbs' | 'bku',
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
     setError(null);
     setCommitMessage(null);
-    readFileAsBase64(file, (selected) => {
-      if (target === 'rapbs') {
-        setRapbsFile(selected);
-      } else {
-        setBkuFile(selected);
-      }
+    setFileReports([]);
+
+    const loaded = await Promise.all(
+      pdfs.map(async (file, idx) => ({
+        id: `${file.name}-${file.size}-${Date.now()}-${idx}`,
+        name: file.name,
+        size: file.size,
+        base64: await readFileBase64(file),
+        hint: 'auto' as FileHint,
+      }))
+    );
+
+    setSelectedFiles((prev) => {
+      const existingKeys = new Set(prev.map((p) => `${p.name}:${p.size}`));
+      const uniqueNew = loaded.filter((item) => !existingKeys.has(`${item.name}:${item.size}`));
+      return [...prev, ...uniqueNew];
     });
+  };
+
+  const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      await appendPdfFiles(e.target.files);
+    }
+    e.target.value = '';
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      await appendPdfFiles(e.dataTransfer.files);
+    }
+  };
+
+  const updateFileHint = (id: string, hint: FileHint) => {
+    setSelectedFiles((prev) => prev.map((f) => (f.id === id ? { ...f, hint } : f)));
+  };
+
+  const removeFile = (id: string) => {
+    setSelectedFiles((prev) => prev.filter((f) => f.id !== id));
+    setFileReports([]);
+  };
+
+  const clearAllFiles = () => {
+    setSelectedFiles([]);
+    setFileReports([]);
+    setWarnings([]);
+    setError(null);
   };
 
   const runExtraction = async (mode: 'bundle' | 'ai') => {
@@ -96,8 +155,8 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
     setWarnings([]);
     setCommitMessage(null);
 
-    if (!rapbsFile?.base64 && !bkuFile?.base64) {
-      setError('Unggah minimal satu file PDF (RAPBS Bulanan dan/atau BKU Bulanan).');
+    if (selectedFiles.length === 0) {
+      setError('Pilih minimal satu file PDF RAPBS atau BKU terlebih dahulu.');
       return;
     }
 
@@ -108,9 +167,11 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          rapbsFileBase64: rapbsFile?.base64 || undefined,
-          bkuFileBase64: bkuFile?.base64 || undefined,
-          docType: rapbsFile && !bkuFile ? 'rapbs' : 'bku',
+          files: selectedFiles.map((f) => ({
+            name: f.name,
+            base64: f.base64,
+            hint: f.hint,
+          })),
           groupByNoBukti,
         }),
       });
@@ -122,11 +183,17 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
       const nextPatch = (data.schoolPatch || {}) as Partial<SchoolProfile>;
       setSchoolPatch(nextPatch);
       setApplySchoolPatch(Object.keys(nextPatch).length > 0);
-      setBkuSummary(data.bkuSummary || null);
+      const summaries: BkuCashSummary[] = Array.isArray(data.bkuSummaries)
+        ? data.bkuSummaries
+        : data.bkuSummary
+          ? [data.bkuSummary]
+          : [];
+      setBkuSummaries(summaries);
+      setFileReports(Array.isArray(data.fileReports) ? data.fileReports : []);
       setParsedTxs(data.transactions || []);
       setParsedRapbs(data.rapbsItems || []);
       setWarnings(data.warnings || []);
-      setReplaceExisting(Boolean(rapbsFile && bkuFile) || Object.keys(nextPatch).length > 0);
+      setReplaceExisting(selectedFiles.length > 1 || Object.keys(nextPatch).length > 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat membaca PDF.');
     } finally {
@@ -138,7 +205,8 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
     setError(null);
     setCommitMessage(null);
     setSchoolPatch({});
-    setBkuSummary(null);
+    setBkuSummaries([]);
+    setFileReports([]);
     if (!rawPaste.trim()) {
       setError('Tempel baris data BKU atau RAPBS terlebih dahulu.');
       return;
@@ -181,7 +249,8 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
       setParsedTxs([]);
       setParsedRapbs([]);
       setSchoolPatch({});
-      setBkuSummary(null);
+      setBkuSummaries([]);
+      setFileReports([]);
       setRawPaste('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan hasil impor.');
@@ -197,94 +266,137 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Dual Simultaneous Upload PDF Panel */}
+        {/* Multi-File Simultaneous PDF Upload Panel */}
         <section className="rounded-xl border border-slate-200 bg-white p-6 lg:col-span-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Unggah Sekaligus: RAPBS &amp; BKU Bulanan (PDF)
+                Unggah Semua File PDF Sekaligus (RAPBS &amp; BKU Bulanan)
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Unggah PDF Rincian Kertas Kerja Perbulan (RAPBS) dan Buku Kas Umum (BKU) Bulanan ARKAS bersamaan untuk ekstraksi identitas sekolah, pos anggaran, dan pembuatan SPJ otomatis.
+                Pilih atau seret seluruh file PDF Rincian Kertas Kerja (RAPBS) dan Buku Kas Umum (BKU) Bulanan sekaligus. Jenis dokumen dideteksi otomatis dari isi PDF.
               </p>
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {/* Slot 1: RAPBS Bulanan */}
-            <div className="relative flex flex-col justify-between rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-4 transition-colors hover:border-teal-600 hover:bg-teal-50/20">
-              <label
-                htmlFor="rapbs-pdf-input"
-                className="flex cursor-pointer flex-col items-center justify-center py-3 text-center"
-              >
-                <FileText className="h-7 w-7 text-teal-700" />
-                <span className="mt-2 text-xs font-semibold text-slate-900">
-                  1. PDF RAPBS / RKAS Bulanan
-                </span>
-                <span className="mt-1 max-w-full truncate px-2 text-xs text-slate-600">
-                  {rapbsFile ? rapbsFile.name : 'Pilih file Rincian Kertas Kerja (.pdf)'}
-                </span>
-                <input
-                  id="rapbs-pdf-input"
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  onChange={(e) => handlePdfSelect('rapbs', e)}
-                  className="sr-only"
-                />
-              </label>
-              {rapbsFile && (
-                <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-2 text-[11px] text-emerald-700">
-                  <span className="font-medium">Siap diekstrak</span>
-                  <button
-                    type="button"
-                    onClick={() => setRapbsFile(null)}
-                    aria-label="Hapus file RAPBS"
-                    className="inline-flex items-center gap-1 text-slate-500 hover:text-red-600"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Hapus
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Slot 2: BKU Bulanan */}
-            <div className="relative flex flex-col justify-between rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-4 transition-colors hover:border-teal-600 hover:bg-teal-50/20">
-              <label
-                htmlFor="bku-pdf-input"
-                className="flex cursor-pointer flex-col items-center justify-center py-3 text-center"
-              >
-                <Upload className="h-7 w-7 text-slate-700" />
-                <span className="mt-2 text-xs font-semibold text-slate-900">
-                  2. PDF Buku Kas Umum (BKU) Bulanan
-                </span>
-                <span className="mt-1 max-w-full truncate px-2 text-xs text-slate-600">
-                  {bkuFile ? bkuFile.name : 'Pilih file BKU Bulanan ARKAS (.pdf)'}
-                </span>
-                <input
-                  id="bku-pdf-input"
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  onChange={(e) => handlePdfSelect('bku', e)}
-                  className="sr-only"
-                />
-              </label>
-              {bkuFile && (
-                <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-2 text-[11px] text-emerald-700">
-                  <span className="font-medium">Siap diekstrak</span>
-                  <button
-                    type="button"
-                    onClick={() => setBkuFile(null)}
-                    aria-label="Hapus file BKU"
-                    className="inline-flex items-center gap-1 text-slate-500 hover:text-red-600"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Hapus
-                  </button>
-                </div>
-              )}
-            </div>
+          {/* Unified Multi-File Dropzone */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            className={`mt-5 rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
+              isDragging
+                ? 'border-teal-600 bg-teal-50/40'
+                : 'border-slate-300 bg-slate-50/70 hover:border-teal-600 hover:bg-teal-50/20'
+            }`}
+          >
+            <label
+              htmlFor="all-pdfs-input"
+              className="flex cursor-pointer flex-col items-center justify-center"
+            >
+              <Upload className="h-8 w-8 text-teal-700" />
+              <span className="mt-2.5 text-sm font-semibold text-slate-900">
+                Pilih Semua File PDF (Dapat Memilih Banyak File Sekaligus)
+              </span>
+              <span className="mt-1 text-xs text-slate-500">
+                Klik di sini atau seret beberapa file PDF RAPBS &amp; BKU Bulanan ke area ini (mendukung Ctrl/Shift untuk pilih banyak file)
+              </span>
+              <input
+                ref={fileInputRef}
+                id="all-pdfs-input"
+                type="file"
+                accept="application/pdf,.pdf"
+                multiple
+                onChange={handleFileInputChange}
+                className="sr-only"
+              />
+            </label>
           </div>
+
+          {/* Queued PDF Files List */}
+          {selectedFiles.length > 0 && (
+            <div className="mt-4 rounded-xl border border-slate-200 bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+                <span className="text-xs font-semibold text-slate-800">
+                  File PDF Terpilih ({selectedFiles.length} file)
+                </span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap"
+                  >
+                    <FilePlus2 className="h-3.5 w-3.5" />
+                    Tambah File PDF
+                  </button>
+                  <span className="text-slate-300">·</span>
+                  <button
+                    type="button"
+                    onClick={clearAllFiles}
+                    className="text-xs font-medium text-slate-500 hover:text-red-600 whitespace-nowrap"
+                  >
+                    Kosongkan Daftar
+                  </button>
+                </div>
+              </div>
+
+              <ul className="divide-y divide-slate-100 max-h-60 overflow-y-auto">
+                {selectedFiles.map((file) => {
+                  const report = fileReports.find((r) => r.fileName === file.name);
+                  return (
+                    <li
+                      key={file.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <FileText className="h-4 w-4 shrink-0 text-teal-700" />
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-900">{file.name}</p>
+                          <p className="font-mono text-[11px] text-slate-500">
+                            {formatFileSize(file.size)}
+                            {report && (
+                              <>
+                                {' · '}
+                                <span className="font-sans font-medium text-teal-800">
+                                  {report.detectedType === 'rapbs'
+                                    ? `RAPBS · ${report.rapbsCount} pos${report.periode ? ` · ${report.periode}` : ''}`
+                                    : `BKU · ${report.transactionCount} transaksi${report.periode ? ` · ${report.periode}` : ''}`}
+                                </span>
+                              </>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={file.hint}
+                          onChange={(e) => updateFileHint(file.id, e.target.value as FileHint)}
+                          aria-label={`Tipe dokumen untuk ${file.name}`}
+                          className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-teal-600 focus:outline-none"
+                        >
+                          <option value="auto">Auto-Deteksi</option>
+                          <option value="rapbs">RAPBS Bulanan</option>
+                          <option value="bku">BKU Bulanan</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => removeFile(file.id)}
+                          aria-label={`Hapus ${file.name}`}
+                          className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
@@ -327,8 +439,10 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
             >
               <FileUp className="h-4 w-4" />
               {loadingMode === 'bundle'
-                ? 'Mengekstrak RAPBS & BKU...'
-                : 'Ekstrak RAPBS & BKU Sekaligus'}
+                ? `Mengekstrak ${selectedFiles.length} PDF...`
+                : selectedFiles.length > 0
+                  ? `Ekstrak Semua PDF (${selectedFiles.length} File)`
+                  : 'Ekstrak Semua PDF'}
             </button>
             <button
               type="button"
@@ -383,7 +497,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
           </p>
 
           <textarea
-            rows={7}
+            rows={8}
             value={rawPaste}
             onChange={(e) => setRawPaste(e.target.value)}
             placeholder={
@@ -563,50 +677,92 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
             </div>
           )}
 
-          {/* BKU Cash Summary Strip */}
-          {bkuSummary && (
+          {/* BKU Cash Summary Strip (supports 1 or multiple BKU months) */}
+          {bkuSummaries.length === 1 && (
             <div className="border-b border-slate-200 bg-white px-6 py-3">
               <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
                 <div>
                   <span className="block text-[11px] text-slate-500">Periode BKU</span>
                   <span className="font-semibold text-slate-900">
-                    {[bkuSummary.bulan, bkuSummary.tahun].filter(Boolean).join(' ') || 'Bulanan'}
+                    {[bkuSummaries[0].bulan, bkuSummaries[0].tahun].filter(Boolean).join(' ') || 'Bulanan'}
                   </span>
                 </div>
                 <div>
                   <span className="block text-[11px] text-slate-500">Saldo Awal</span>
                   <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                    {bkuSummary.saldoAwal !== undefined ? formatRupiah(bkuSummary.saldoAwal) : '-'}
+                    {bkuSummaries[0].saldoAwal !== undefined
+                      ? formatRupiah(bkuSummaries[0].saldoAwal)
+                      : '-'}
                   </span>
                 </div>
                 <div>
                   <span className="block text-[11px] text-slate-500">Total Penerimaan</span>
                   <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                    {bkuSummary.totalPenerimaan !== undefined
-                      ? formatRupiah(bkuSummary.totalPenerimaan)
+                    {bkuSummaries[0].totalPenerimaan !== undefined
+                      ? formatRupiah(bkuSummaries[0].totalPenerimaan)
                       : '-'}
                   </span>
                 </div>
                 <div>
                   <span className="block text-[11px] text-slate-500">Total Pengeluaran BKU</span>
                   <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                    {bkuSummary.totalPengeluaran !== undefined
-                      ? formatRupiah(bkuSummary.totalPengeluaran)
+                    {bkuSummaries[0].totalPengeluaran !== undefined
+                      ? formatRupiah(bkuSummaries[0].totalPengeluaran)
                       : '-'}
                   </span>
                 </div>
                 <div>
                   <span className="block text-[11px] text-slate-500">Saldo Akhir</span>
                   <span className="font-mono font-semibold text-teal-800 tabular-nums">
-                    {bkuSummary.saldoAkhir !== undefined
-                      ? formatRupiah(bkuSummary.saldoAkhir)
+                    {bkuSummaries[0].saldoAkhir !== undefined
+                      ? formatRupiah(bkuSummaries[0].saldoAkhir)
                       : '-'}
                   </span>
                 </div>
               </div>
               <p className="mt-2 text-[11px] text-slate-500">
-                Baris pergeseran kas/tarik tunai bank serta {bkuSummary.taxEntriesCount} catatan pajak otomatis difilter dari daftar SPJ belanja.
+                Baris pergeseran kas/tarik tunai bank serta {bkuSummaries[0].taxEntriesCount} catatan pajak otomatis difilter dari daftar SPJ belanja.
               </p>
+            </div>
+          )}
+
+          {bkuSummaries.length > 1 && (
+            <div className="overflow-x-auto border-b border-slate-200 bg-white">
+              <div className="bg-slate-50 px-6 py-2 text-xs font-semibold text-slate-700">
+                Ringkasan Kas Umum ({bkuSummaries.length} Bulan BKU)
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="px-4 py-2 font-semibold">Periode BKU</th>
+                    <th className="px-4 py-2 text-right font-semibold">Saldo Awal</th>
+                    <th className="px-4 py-2 text-right font-semibold">Total Penerimaan</th>
+                    <th className="px-4 py-2 text-right font-semibold">Total Pengeluaran</th>
+                    <th className="px-4 py-2 text-right font-semibold">Saldo Akhir</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {bkuSummaries.map((sum, idx) => (
+                    <tr key={`${sum.bulan || 'bku'}-${idx}`}>
+                      <td className="px-4 py-2 font-semibold text-slate-900">
+                        {[sum.bulan, sum.tahun].filter(Boolean).join(' ') || `Bulan ${idx + 1}`}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono tabular-nums text-slate-700">
+                        {sum.saldoAwal !== undefined ? formatRupiah(sum.saldoAwal) : '-'}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono tabular-nums text-slate-700">
+                        {sum.totalPenerimaan !== undefined ? formatRupiah(sum.totalPenerimaan) : '-'}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono tabular-nums text-slate-700">
+                        {sum.totalPengeluaran !== undefined ? formatRupiah(sum.totalPengeluaran) : '-'}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono font-semibold tabular-nums text-teal-800">
+                        {sum.saldoAkhir !== undefined ? formatRupiah(sum.saldoAkhir) : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
 
@@ -674,6 +830,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                   <tr>
+                    <th className="px-4 py-3 font-semibold">Bulan / Tahap</th>
                     <th className="px-4 py-3 font-semibold">Kode Kegiatan</th>
                     <th className="px-4 py-3 font-semibold">Kode Rekening</th>
                     <th className="px-4 py-3 font-semibold">Nama Kegiatan &amp; Uraian</th>
@@ -684,6 +841,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {parsedRapbs.map((r) => (
                     <tr key={r.id}>
+                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{r.tahap}</td>
                       <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
                         {r.kodeKegiatan}
                       </td>
@@ -704,7 +862,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
                 </tbody>
                 <tfoot className="border-t border-slate-200 bg-slate-50">
                   <tr>
-                    <td colSpan={4} className="px-4 py-2.5 text-right text-xs font-semibold text-slate-700">
+                    <td colSpan={5} className="px-4 py-2.5 text-right text-xs font-semibold text-slate-700">
                       Total Belanja RAPBS
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono text-xs font-bold text-slate-900 tabular-nums">

@@ -3,11 +3,18 @@ import type {
   BkuCashSummary,
   BkuTransaction,
   JenisBelanja,
+  PdfFileExtractionReport,
   RapbsItem,
   SchoolProfile,
   SpjLineItem,
 } from '../types/bos';
 import { calculateBosTaxes, parseBkuAndRapbsText } from './bosLogic';
+
+let arkasIdSeq = 0;
+function nextArkasId(prefix: string): string {
+  arkasIdSeq += 1;
+  return `${prefix}-${Date.now()}-${arkasIdSeq}`;
+}
 
 export interface PdfTextToken {
   x: number;
@@ -333,7 +340,7 @@ export function parseArkasRapbsPages(pagesTokens: PdfTextToken[][]): {
 
         if (jumlahPagu > 0) {
           rapbsItems.push({
-            id: `arkas-rapbs-${Date.now()}-${seq}`,
+            id: nextArkasId('arkas-rapbs'),
             kodeKegiatan,
             namaKegiatan: currentKegiatanName,
             kodeRekening,
@@ -545,7 +552,7 @@ export function parseArkasBkuPages(
       const tax = calculateBosTaxes(totalBruto, first.jenisBelanja, true, true);
 
       transactions.push({
-        id: `arkas-bku-${Date.now()}-${seq}`,
+        id: nextArkasId('arkas-bku'),
         tanggal: first.tanggal,
         noBukti: first.noBukti,
         kodeKegiatan: first.kodeKegiatan,
@@ -567,10 +574,10 @@ export function parseArkasBkuPages(
       seq++;
     }
   } else {
-    rawRows.forEach((r, idx) => {
+    rawRows.forEach((r) => {
       const tax = calculateBosTaxes(r.pengeluaran, r.jenisBelanja, true, true);
       transactions.push({
-        id: `arkas-bku-${Date.now()}-${idx + 1}`,
+        id: nextArkasId('arkas-bku'),
         tanggal: r.tanggal,
         noBukti: r.noBukti,
         kodeKegiatan: r.kodeKegiatan,
@@ -683,5 +690,106 @@ export function extractArkasOrFallback(
     rapbsItems: fallback.rapbsItems,
     transactions: fallback.transactions,
     warnings: fallback.warnings,
+  };
+}
+
+export interface MultiPdfInputEntry {
+  name: string;
+  pagesTokens: PdfTextToken[][];
+  flatText: string;
+  hint?: 'bku' | 'rapbs' | 'auto';
+}
+
+export function extractMultipleArkasPdfs(
+  entries: MultiPdfInputEntry[],
+  options?: { groupByNoBukti?: boolean }
+): ArkasExtractResult {
+  const schoolPatch: Partial<SchoolProfile> = {};
+  const rapbsItems: RapbsItem[] = [];
+  const transactions: BkuTransaction[] = [];
+  const bkuSummaries: BkuCashSummary[] = [];
+  const fileReports: PdfFileExtractionReport[] = [];
+  const warningsSet = new Set<string>();
+
+  let hasRapbs = false;
+  let hasBku = false;
+
+  // Process RAPBS files first so complete school metadata (Headmaster/Bendahara/Pagu) takes priority
+  const resolvedEntries = entries.map((entry) => {
+    const autoKind = detectArkasPdfKind(entry.pagesTokens);
+    const effectiveHint =
+      entry.hint && entry.hint !== 'auto'
+        ? entry.hint
+        : autoKind !== 'unknown'
+          ? autoKind
+          : undefined;
+    return { entry, effectiveHint, autoKind };
+  });
+
+  const orderedEntries = [
+    ...resolvedEntries.filter((e) => e.effectiveHint === 'rapbs'),
+    ...resolvedEntries.filter((e) => e.effectiveHint !== 'rapbs'),
+  ];
+
+  for (const { entry, effectiveHint, autoKind } of orderedEntries) {
+    const res = extractArkasOrFallback(
+      entry.pagesTokens,
+      entry.flatText,
+      effectiveHint,
+      options
+    );
+
+    for (const [k, v] of Object.entries(res.schoolPatch)) {
+      if (v === undefined || v === null || String(v).trim() === '') continue;
+      if (k === 'paguTotalBos') {
+        const currentPagu = Number(schoolPatch.paguTotalBos || 0);
+        const incomingPagu = Number(v || 0);
+        if (incomingPagu > currentPagu) {
+          schoolPatch.paguTotalBos = incomingPagu;
+        }
+      } else if (!(schoolPatch as Record<string, unknown>)[k]) {
+        (schoolPatch as Record<string, unknown>)[k] = v;
+      }
+    }
+
+    if (res.rapbsItems.length > 0) hasRapbs = true;
+    if (res.transactions.length > 0) hasBku = true;
+
+    rapbsItems.push(...res.rapbsItems);
+    transactions.push(...res.transactions);
+    if (res.bkuSummary) bkuSummaries.push(res.bkuSummary);
+
+    for (const w of res.warnings) {
+      warningsSet.add(`${entry.name}: ${w}`);
+    }
+
+    const totalRapbs = res.rapbsItems.reduce((s, r) => s + r.jumlahPagu, 0);
+    const totalBku = res.transactions.reduce((s, t) => s + t.jumlahBruto, 0);
+    const periode =
+      res.bkuSummary?.bulan && res.bkuSummary?.tahun
+        ? `${res.bkuSummary.bulan} ${res.bkuSummary.tahun}`
+        : res.rapbsItems[0]?.tahap;
+
+    fileReports.push({
+      fileName: entry.name,
+      detectedType:
+        effectiveHint || (autoKind !== 'unknown' ? autoKind : res.documentType === 'rapbs' ? 'rapbs' : 'bku'),
+      rapbsCount: res.rapbsItems.length,
+      transactionCount: res.transactions.length,
+      totalNilai: res.transactions.length > 0 ? totalBku : totalRapbs,
+      periode,
+      warnings: res.warnings,
+    });
+  }
+
+  return {
+    documentType: hasRapbs && hasBku ? 'bundle' : hasRapbs ? 'rapbs' : 'bku',
+    schoolPatch,
+    rapbsItems,
+    transactions,
+    bkuSummary: bkuSummaries[bkuSummaries.length - 1],
+    bkuSummaries,
+    fileReports,
+    warnings: Array.from(warningsSet),
   };
 }
