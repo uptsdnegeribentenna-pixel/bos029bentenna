@@ -339,8 +339,10 @@ test('extractMultipleArkasPdfs handles multiple selected PDFs with auto-detectio
   assert.equal(uniqueTxIds.size, 44);
 });
 
-test('safeParseJsonResponse handles non-JSON proxy errors cleanly without SyntaxError', async () => {
-  const { safeParseJsonResponse } = await import('./httpUtils');
+test('safeParseJsonResponse handles non-JSON proxy errors and HTTP 404 ApiUnavailableError cleanly', async () => {
+  const { ApiUnavailableError, isApiUnavailableError, safeParseJsonResponse } = await import(
+    './httpUtils'
+  );
 
   const proxyErrorResp = new Response('The page cannot be displayed due to payload size.', {
     status: 413,
@@ -349,6 +351,24 @@ test('safeParseJsonResponse handles non-JSON proxy errors cleanly without Syntax
   await assert.rejects(
     () => safeParseJsonResponse(proxyErrorResp),
     /Ukuran file PDF melebihi batas permintaan server/
+  );
+
+  const notFoundHtmlResp = new Response('<html><body>404 Not Found</body></html>', {
+    status: 404,
+    headers: { 'content-type': 'text/html' },
+  });
+  await assert.rejects(
+    () => safeParseJsonResponse(notFoundHtmlResp),
+    (err: unknown) => err instanceof ApiUnavailableError && isApiUnavailableError(err)
+  );
+
+  const notFoundJsonResp = new Response(JSON.stringify({ error: 'Endpoint API tidak ditemukan.' }), {
+    status: 404,
+    headers: { 'content-type': 'application/json' },
+  });
+  await assert.rejects(
+    () => safeParseJsonResponse(notFoundJsonResp),
+    (err: unknown) => err instanceof ApiUnavailableError && isApiUnavailableError(err)
   );
 
   const genericNonJsonResp = new Response('The page could not be loaded', {
@@ -373,4 +393,87 @@ test('safeParseJsonResponse handles non-JSON proxy errors cleanly without Syntax
   const parsed = await safeParseJsonResponse<{ ok: boolean; count: number }>(okResp);
   assert.equal(parsed.ok, true);
   assert.equal(parsed.count, 5);
+});
+
+test('localBosStore commits imports, signs SPJ, and syncs Kop Surat logos cleanly without backend API', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const {
+    applyImportCommitToState,
+    applySaveSchoolToState,
+    applySignSpjToState,
+  } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const committed = applyImportCommitToState(initial, {
+    schoolPatch: {
+      npsn: '40307113',
+      namaSekolah: 'UPT SD NEGERI 029 BENTENNA',
+      namaKepalaSekolah: 'Yanto Priyatmo, S.Pd.',
+      namaBendahara: 'Silviah, SE.',
+    },
+    transactions: [
+      {
+        id: 'tx-local-1',
+        tanggal: '2026-03-16',
+        noBukti: 'BPU03',
+        kodeKegiatan: '06.05.09',
+        kodeRekening: '5.1.02.01.01.0030',
+        uraian: 'Sapu Dan Sikat',
+        penerima: 'Toko Kebersihan',
+        alamatPenerima: 'Baebunta',
+        npwpPenerima: '-',
+        jumlahBruto: 800000,
+        ppn: 0,
+        pph21: 0,
+        pph22: 0,
+        pph23: 0,
+        jumlahNetto: 800000,
+        jenisBelanja: 'barang',
+        items: [],
+        source: 'bku_pdf',
+      },
+    ],
+    rapbsItems: [
+      {
+        id: 'rapbs-local-1',
+        kodeKegiatan: '06.05.09',
+        namaKegiatan: 'Kebersihan Sekolah',
+        kodeRekening: '5.1.02.01.01.0030',
+        uraian: 'Alat Kebersihan',
+        volume: 1,
+        satuan: 'Paket',
+        hargaSatuan: 800000,
+        jumlahPagu: 800000,
+        sumberDana: 'BOSP Reguler',
+        tahap: 'Januari 2026',
+      },
+    ],
+    autoGenerateSpj: true,
+    replaceExisting: true,
+  });
+
+  assert.equal(committed.nextState.school.namaSekolah, 'UPT SD NEGERI 029 BENTENNA');
+  assert.equal(committed.nextState.transactions.length, 1);
+  assert.equal(committed.nextState.rapbs.length, 1);
+  assert.equal(committed.addedSpjs.length, 1);
+  assert.equal(committed.addedSpjs[0].noBuktiBku, 'BPU03');
+
+  const signed = applySignSpjToState(committed.nextState, committed.addedSpjs[0].id, {
+    role: 'kepala_sekolah',
+    namaPenandatangan: 'Yanto Priyatmo, S.Pd.',
+    nip: '198008302005021004',
+    jabatan: 'Kepala Sekolah',
+    signatureDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+    action: 'approve',
+  });
+  assert.equal(signed.spjPackage?.status, 'terverifikasi');
+  assert.ok(signed.spjPackage?.signatures.kepalaSekolah);
+
+  const withLogos = applySaveSchoolToState(signed.nextState, {
+    ...signed.nextState.school,
+    logoKiri: 'data:image/png;base64,LEFT',
+    logoKanan: 'data:image/png;base64,RIGHT',
+  });
+  assert.equal(withLogos.spjPackages[0].sekolah.logoKiri, 'data:image/png;base64,LEFT');
+  assert.equal(withLogos.spjPackages[0].sekolah.logoKanan, 'data:image/png;base64,RIGHT');
 });

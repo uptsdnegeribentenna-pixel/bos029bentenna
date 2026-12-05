@@ -1,0 +1,475 @@
+import { createInitialAppState } from '../data/seedData';
+import type {
+  BkuTransaction,
+  BosAppState,
+  DigitalSignature,
+  JenisBelanja,
+  RapbsItem,
+  SchoolProfile,
+  SpjDocumentPackage,
+  SpjStatus,
+  UserRole,
+  VerificationNotification,
+} from '../types/bos';
+import { calculateBosTaxes, createSpjPackageFromTransaction } from './bosLogic';
+
+const STORAGE_KEY = 'sibosku_app_state_v1';
+
+function computeLocalHash(value: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0xdeadbeef;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 = Math.imul(h2 ^ ch, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`.toUpperCase();
+}
+
+export function loadLocalState(): BosAppState {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as BosAppState;
+        if (parsed && parsed.school && Array.isArray(parsed.transactions)) {
+          return parsed;
+        }
+      }
+    }
+  } catch {
+    // Ignore storage read errors and fall back to seed state
+  }
+  return createInitialAppState();
+}
+
+export function saveLocalState(state: BosAppState): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+function prependNotification(
+  notifications: VerificationNotification[],
+  input: Omit<VerificationNotification, 'id' | 'createdAt' | 'read'>
+): { notification: VerificationNotification; notifications: VerificationNotification[] } {
+  const notification: VerificationNotification = {
+    ...input,
+    id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    createdAt: new Date().toISOString(),
+    read: false,
+  };
+  return {
+    notification,
+    notifications: [notification, ...notifications].slice(0, 50),
+  };
+}
+
+export function applyImportCommitToState(
+  state: BosAppState,
+  payload: {
+    transactions?: BkuTransaction[];
+    rapbsItems?: RapbsItem[];
+    schoolPatch?: Partial<SchoolProfile>;
+    autoGenerateSpj?: boolean;
+    replaceExisting?: boolean;
+  }
+): {
+  nextState: BosAppState;
+  addedSpjs: SpjDocumentPackage[];
+  notification: VerificationNotification;
+} {
+  const {
+    transactions = [],
+    rapbsItems = [],
+    schoolPatch,
+    autoGenerateSpj = true,
+    replaceExisting = false,
+  } = payload;
+
+  let nextSchool = { ...state.school };
+  if (schoolPatch && Object.keys(schoolPatch).length > 0) {
+    const switchingSchool =
+      Boolean(schoolPatch.npsn) && schoolPatch.npsn !== state.school.npsn;
+    nextSchool = {
+      ...state.school,
+      ...(switchingSchool
+        ? {
+            kodePos: '',
+            telepon: '',
+            email: '',
+            namaPengurusBarang:
+              schoolPatch.namaBendahara || 'Pengurus Barang Sekolah',
+            nipPengurusBarang: schoolPatch.nipBendahara || '-',
+          }
+        : {}),
+      ...schoolPatch,
+    };
+  }
+
+  let baseTransactions = state.transactions;
+  let baseSpjPackages = state.spjPackages;
+  let baseRapbs = state.rapbs;
+
+  if (replaceExisting) {
+    if (transactions.length > 0) {
+      baseTransactions = [];
+      baseSpjPackages = [];
+    }
+    if (rapbsItems.length > 0) {
+      baseRapbs = [];
+    }
+  }
+
+  const existingNoBukti = new Set(baseTransactions.map((t) => t.noBukti));
+  const addedTxs: BkuTransaction[] = [];
+  const addedSpjs: SpjDocumentPackage[] = [];
+
+  for (const rawTx of transactions) {
+    let noBukti = rawTx.noBukti;
+    if (existingNoBukti.has(noBukti)) {
+      const monthPart = rawTx.tanggal?.slice(5, 7);
+      const withMonth = monthPart ? `${rawTx.noBukti}-B${monthPart}` : `${rawTx.noBukti}-2`;
+      if (!existingNoBukti.has(withMonth)) {
+        noBukti = withMonth;
+      } else {
+        let seq = 2;
+        while (existingNoBukti.has(`${rawTx.noBukti}-${seq}`)) seq++;
+        noBukti = `${rawTx.noBukti}-${seq}`;
+      }
+    }
+    existingNoBukti.add(noBukti);
+
+    const tx: BkuTransaction = {
+      ...rawTx,
+      id: rawTx.id || `tx-imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      noBukti,
+    };
+    if (autoGenerateSpj) {
+      const spj = createSpjPackageFromTransaction(
+        tx,
+        nextSchool,
+        baseSpjPackages.length + addedSpjs.length + 1
+      );
+      tx.spjId = spj.id;
+      addedSpjs.push(spj);
+    }
+    addedTxs.push(tx);
+  }
+
+  const addedRapbs: RapbsItem[] = rapbsItems.map((r, i) => ({
+    ...r,
+    id: r.id || `rapbs-imp-${Date.now()}-${i}`,
+  }));
+
+  const { notification, notifications } = prependNotification(state.notifications, {
+    spjId: addedSpjs[0]?.id || baseSpjPackages[0]?.id || 'spj-001',
+    nomorKuitansi:
+      addedTxs.length > 0
+        ? `${addedTxs.length} Transaksi BKU`
+        : `${addedRapbs.length} Pos RAPBS`,
+    judul: 'Impor RAPBS & BKU Berhasil',
+    pesan: `Berhasil mengimpor ${addedTxs.length} transaksi BKU, ${addedRapbs.length} item RAPBS, dan membuat ${addedSpjs.length} paket SPJ otomatis.`,
+    status: 'draft',
+    actorName: nextSchool.namaBendahara || 'Sistem Impor PDF',
+    actorRole: 'bendahara',
+  });
+
+  const nextState: BosAppState = {
+    school: nextSchool,
+    rapbs: [...addedRapbs, ...baseRapbs],
+    transactions: [...addedTxs, ...baseTransactions],
+    spjPackages: [...addedSpjs, ...baseSpjPackages],
+    notifications,
+    activeRole: state.activeRole,
+  };
+
+  return { nextState, addedSpjs, notification };
+}
+
+export function applyCreateTransactionToState(
+  state: BosAppState,
+  payload: {
+    tanggal: string;
+    noBukti: string;
+    kodeKegiatan: string;
+    kodeRekening: string;
+    uraian: string;
+    penerima: string;
+    alamatPenerima: string;
+    npwpPenerima: string;
+    jumlahBruto: number;
+    jenisBelanja: JenisBelanja;
+    autoCreateSpj: boolean;
+  }
+): {
+  nextState: BosAppState;
+  spjPackage: SpjDocumentPackage | null;
+  notification: VerificationNotification | null;
+} {
+  const bruto = Math.round(Number(payload.jumlahBruto));
+  const tax = calculateBosTaxes(
+    bruto,
+    payload.jenisBelanja,
+    Boolean(payload.npwpPenerima && payload.npwpPenerima !== '-'),
+    true
+  );
+
+  const txId = `tx-${Date.now()}`;
+  const noBukti =
+    payload.noBukti || `BKU-${String(state.transactions.length + 1).padStart(3, '0')}`;
+  const tx: BkuTransaction = {
+    id: txId,
+    tanggal: payload.tanggal || new Date().toISOString().slice(0, 10),
+    noBukti,
+    kodeKegiatan: payload.kodeKegiatan || '03.03.01',
+    kodeRekening: payload.kodeRekening || '5.1.02.01.0001',
+    uraian: payload.uraian,
+    penerima: payload.penerima,
+    alamatPenerima: payload.alamatPenerima || 'Alamat Penyedia Terdaftar',
+    npwpPenerima: payload.npwpPenerima || '-',
+    jumlahBruto: bruto,
+    ppn: tax.ppn,
+    pph21: tax.pph21,
+    pph22: tax.pph22,
+    pph23: tax.pph23,
+    jumlahNetto: tax.netto,
+    jenisBelanja: payload.jenisBelanja,
+    items: [
+      {
+        namaBarang: payload.uraian,
+        spesifikasi: 'Sesuai Nota Pesanan & BKU BOS',
+        volume: 1,
+        satuan: 'Paket',
+        hargaSatuan: bruto,
+        jumlah: bruto,
+      },
+    ],
+    source: 'manual',
+  };
+
+  let spjPackage: SpjDocumentPackage | null = null;
+  let nextSpjs = state.spjPackages;
+  let nextNotifications = state.notifications;
+  let notification: VerificationNotification | null = null;
+
+  if (payload.autoCreateSpj) {
+    spjPackage = createSpjPackageFromTransaction(
+      tx,
+      state.school,
+      state.spjPackages.length + 1
+    );
+    tx.spjId = spjPackage.id;
+    nextSpjs = [spjPackage, ...state.spjPackages];
+    const added = prependNotification(state.notifications, {
+      spjId: spjPackage.id,
+      nomorKuitansi: spjPackage.nomorKuitansi,
+      judul: 'Paket SPJ Otomatis Dibuat',
+      pesan: `Kuitansi, BAST, dan Nota Pesanan untuk ${tx.uraian} telah dibuat sebagai draf.`,
+      status: 'draft',
+      actorName: state.school.namaBendahara,
+      actorRole: 'bendahara',
+    });
+    notification = added.notification;
+    nextNotifications = added.notifications;
+  }
+
+  return {
+    nextState: {
+      ...state,
+      transactions: [tx, ...state.transactions],
+      spjPackages: nextSpjs,
+      notifications: nextNotifications,
+    },
+    spjPackage,
+    notification,
+  };
+}
+
+export function applyGenerateSpjToState(
+  state: BosAppState,
+  transactionId: string
+): { nextState: BosAppState; spjPackage: SpjDocumentPackage | null } {
+  const tx = state.transactions.find((t) => t.id === transactionId);
+  if (!tx) return { nextState: state, spjPackage: null };
+
+  const existing = state.spjPackages.find((s) => s.transactionId === transactionId);
+  if (existing) return { nextState: state, spjPackage: existing };
+
+  const spjPackage = createSpjPackageFromTransaction(
+    tx,
+    state.school,
+    state.spjPackages.length + 1
+  );
+  const transactions = state.transactions.map((t) =>
+    t.id === transactionId ? { ...t, spjId: spjPackage.id } : t
+  );
+  return {
+    nextState: {
+      ...state,
+      transactions,
+      spjPackages: [spjPackage, ...state.spjPackages],
+    },
+    spjPackage,
+  };
+}
+
+export function applyGenerateAllSpjToState(state: BosAppState): {
+  nextState: BosAppState;
+  createdCount: number;
+} {
+  let nextState = state;
+  let createdCount = 0;
+  for (const tx of state.transactions) {
+    const hasSpj = nextState.spjPackages.some((s) => s.transactionId === tx.id);
+    if (!hasSpj) {
+      const res = applyGenerateSpjToState(nextState, tx.id);
+      nextState = res.nextState;
+      if (res.spjPackage) createdCount++;
+    }
+  }
+  return { nextState, createdCount };
+}
+
+export function applySignSpjToState(
+  state: BosAppState,
+  spjId: string,
+  payload: {
+    role: UserRole | 'penyedia';
+    namaPenandatangan: string;
+    nip: string;
+    jabatan: string;
+    signatureDataUrl: string;
+    action: 'sign_only' | 'submit' | 'approve' | 'reject';
+    catatanRevisi?: string;
+  }
+): {
+  nextState: BosAppState;
+  spjPackage: SpjDocumentPackage | null;
+  notification: VerificationNotification | null;
+} {
+  const idx = state.spjPackages.findIndex((s) => s.id === spjId);
+  if (idx === -1) return { nextState: state, spjPackage: null, notification: null };
+
+  const current = state.spjPackages[idx];
+  const nowIso = new Date().toISOString();
+  const sigRoleKey =
+    payload.role === 'kepala_sekolah'
+      ? 'kepalaSekolah'
+      : payload.role === 'penyedia'
+        ? 'penyedia'
+        : 'bendahara';
+
+  const signatures = { ...current.signatures };
+  if (payload.signatureDataUrl) {
+    const roleTag =
+      sigRoleKey === 'kepalaSekolah' ? 'KS' : sigRoleKey === 'penyedia' ? 'PNY' : 'BND';
+    const sig: DigitalSignature = {
+      role: payload.role,
+      namaPenandatangan: payload.namaPenandatangan,
+      nip: payload.nip || '-',
+      jabatan: payload.jabatan,
+      signatureDataUrl: payload.signatureDataUrl,
+      signedAt: nowIso,
+      certificateHash: `${current.documentHash}-${computeLocalHash(
+        `${current.id}|${sigRoleKey}|${nowIso}`
+      ).slice(0, 6)}`,
+      verificationCode: `VER-${idx + 1}-${roleTag}`,
+    };
+    signatures[sigRoleKey] = sig;
+  }
+
+  let nextStatus: SpjStatus = current.status;
+  let catatanRevisi = current.catatanRevisi;
+  let notifTitle = 'Tanda Tangan Digital Ditambahkan';
+  let notifMsg = `${payload.namaPenandatangan} (${payload.jabatan}) membubuhkan tanda tangan digital pada ${current.nomorKuitansi}.`;
+
+  if (payload.action === 'submit') {
+    nextStatus = 'menunggu_verifikasi';
+    catatanRevisi = undefined;
+    notifTitle = 'Dokumen SPJ Diajukan untuk Verifikasi';
+    notifMsg = `${payload.namaPenandatangan} mengajukan ${current.nomorKuitansi} (${current.uraianKegiatan}) untuk diverifikasi Kepala Sekolah.`;
+  } else if (payload.action === 'approve') {
+    nextStatus = 'terverifikasi';
+    catatanRevisi = undefined;
+    notifTitle = 'Dokumen SPJ Terverifikasi & Sah Dicetak';
+    notifMsg = `${payload.namaPenandatangan} menyetujui & menandatangani ${current.nomorKuitansi}. Kuitansi, BAST & Nota Pesanan siap cetak.`;
+  } else if (payload.action === 'reject') {
+    nextStatus = 'perlu_revisi';
+    catatanRevisi = payload.catatanRevisi || 'Perlu perbaikan kelengkapan dokumen.';
+    notifTitle = 'Dokumen SPJ Dikembalikan (Perlu Revisi)';
+    notifMsg = `${payload.namaPenandatangan} mengembalikan ${current.nomorKuitansi}: "${catatanRevisi}"`;
+  }
+
+  const updatedSpj: SpjDocumentPackage = {
+    ...current,
+    signatures,
+    status: nextStatus,
+    catatanRevisi,
+    updatedAt: nowIso,
+  };
+
+  const nextSpjs = state.spjPackages.map((s, i) => (i === idx ? updatedSpj : s));
+  const addedNotif = prependNotification(state.notifications, {
+    spjId: updatedSpj.id,
+    nomorKuitansi: updatedSpj.nomorKuitansi,
+    judul: notifTitle,
+    pesan: notifMsg,
+    status: nextStatus,
+    actorName: payload.namaPenandatangan || 'Verifikator',
+    actorRole: payload.role === 'penyedia' ? 'bendahara' : payload.role,
+  });
+
+  return {
+    nextState: {
+      ...state,
+      spjPackages: nextSpjs,
+      notifications: addedNotif.notifications,
+    },
+    spjPackage: updatedSpj,
+    notification: addedNotif.notification,
+  };
+}
+
+export function applySavePdfArchiveToState(
+  state: BosAppState,
+  spjId: string
+): BosAppState {
+  const nowIso = new Date().toISOString();
+  return {
+    ...state,
+    spjPackages: state.spjPackages.map((s) =>
+      s.id === spjId ? { ...s, pdfSavedAt: nowIso, updatedAt: nowIso } : s
+    ),
+  };
+}
+
+export function applySaveSchoolToState(
+  state: BosAppState,
+  updatedSchool: SchoolProfile
+): BosAppState {
+  const nowIso = new Date().toISOString();
+  const nextSchool = { ...state.school, ...updatedSchool };
+  const spjPackages = state.spjPackages.map((spj) =>
+    spj.status === 'draft' || spj.status === 'perlu_revisi'
+      ? { ...spj, sekolah: { ...nextSchool }, updatedAt: nowIso }
+      : {
+          ...spj,
+          sekolah: {
+            ...spj.sekolah,
+            logoKiri: nextSchool.logoKiri,
+            logoKanan: nextSchool.logoKanan,
+          },
+        }
+  );
+  return {
+    ...state,
+    school: nextSchool,
+    spjPackages,
+  };
+}

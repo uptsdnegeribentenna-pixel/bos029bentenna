@@ -17,10 +17,22 @@ import { SchoolSettings } from './components/SchoolSettings';
 import { SignaturePadModal } from './components/SignaturePadModal';
 import { SpjDocumentPreview } from './components/SpjDocumentPreview';
 import { TransactionsLedger } from './components/TransactionsLedger';
-import { defaultSchoolProfile } from './data/seedData';
-import { safeParseJsonResponse } from './utils/httpUtils';
+import { createInitialAppState, defaultSchoolProfile } from './data/seedData';
+import { isApiUnavailableError, safeParseJsonResponse } from './utils/httpUtils';
+import {
+  applyCreateTransactionToState,
+  applyGenerateAllSpjToState,
+  applyGenerateSpjToState,
+  applyImportCommitToState,
+  applySavePdfArchiveToState,
+  applySaveSchoolToState,
+  applySignSpjToState,
+  loadLocalState,
+  saveLocalState,
+} from './utils/localBosStore';
 import type {
   BkuTransaction,
+  BosAppState,
   JenisBelanja,
   RapbsItem,
   SchoolProfile,
@@ -65,8 +77,25 @@ export default function App() {
   const [liveToast, setLiveToast] = useState<VerificationNotification | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
 
+  const [serverAvailable, setServerAvailable] = useState(true);
   const wsRef = useRef<WebSocket | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const stateRef = useRef<BosAppState>(createInitialAppState());
+
+  const applyAppState = useCallback((next: BosAppState) => {
+    stateRef.current = next;
+    setSchool(next.school);
+    setRapbs(next.rapbs);
+    setTransactions(next.transactions);
+    setSpjPackages(next.spjPackages);
+    setNotifications(next.notifications);
+    setSelectedSpjId((prev) =>
+      prev && next.spjPackages.some((s) => s.id === prev)
+        ? prev
+        : next.spjPackages[0]?.id || null
+    );
+    saveLocalState(next);
+  }, []);
 
   const showToast = useCallback((notif: VerificationNotification) => {
     setLiveToast(notif);
@@ -81,26 +110,36 @@ export default function App() {
   const fetchInitialState = useCallback(async () => {
     try {
       const resp = await fetch('/api/state');
-      if (!resp.ok) return;
-      const data = await resp.json();
-      if (data.school) setSchool(data.school);
-      if (Array.isArray(data.rapbs)) setRapbs(data.rapbs);
-      if (Array.isArray(data.transactions)) setTransactions(data.transactions);
-      if (Array.isArray(data.spjPackages)) {
-        setSpjPackages(data.spjPackages);
-        setSelectedSpjId((prev) => prev || data.spjPackages[0]?.id || null);
+      if (!resp.ok) {
+        setServerAvailable(false);
+        applyAppState(loadLocalState());
+        return;
       }
-      if (Array.isArray(data.notifications)) setNotifications(data.notifications);
+      const data = await resp.json();
+      setServerAvailable(true);
+      const next: BosAppState = {
+        school: data.school || stateRef.current.school,
+        rapbs: Array.isArray(data.rapbs) ? data.rapbs : [],
+        transactions: Array.isArray(data.transactions) ? data.transactions : [],
+        spjPackages: Array.isArray(data.spjPackages) ? data.spjPackages : [],
+        notifications: Array.isArray(data.notifications) ? data.notifications : [],
+        activeRole: stateRef.current.activeRole,
+      };
+      applyAppState(next);
+    } catch {
+      setServerAvailable(false);
+      applyAppState(loadLocalState());
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyAppState]);
 
   useEffect(() => {
     fetchInitialState();
   }, [fetchInitialState]);
 
   useEffect(() => {
+    if (!serverAvailable) return;
     let closed = false;
     let reconnectDelay = 1000;
     let timerId: number | null = null;
@@ -121,36 +160,44 @@ export default function App() {
         try {
           const msg = JSON.parse(ev.data) as { event: string; payload: any };
           if (msg.event === 'state:init') {
-            setSchool(msg.payload.school);
-            setRapbs(msg.payload.rapbs);
-            setTransactions(msg.payload.transactions);
-            setSpjPackages(msg.payload.spjPackages);
-            setNotifications(msg.payload.notifications);
+            applyAppState({
+              school: msg.payload.school,
+              rapbs: msg.payload.rapbs,
+              transactions: msg.payload.transactions,
+              spjPackages: msg.payload.spjPackages,
+              notifications: msg.payload.notifications,
+              activeRole: stateRef.current.activeRole,
+            });
             setLoading(false);
           } else if (msg.event === 'state:sync') {
-            if (msg.payload.school) setSchool(msg.payload.school);
-            if (msg.payload.rapbs) setRapbs(msg.payload.rapbs);
-            if (msg.payload.transactions) setTransactions(msg.payload.transactions);
-            if (msg.payload.spjPackages) setSpjPackages(msg.payload.spjPackages);
+            applyAppState({
+              school: msg.payload.school || stateRef.current.school,
+              rapbs: msg.payload.rapbs || stateRef.current.rapbs,
+              transactions: msg.payload.transactions || stateRef.current.transactions,
+              spjPackages: msg.payload.spjPackages || stateRef.current.spjPackages,
+              notifications: stateRef.current.notifications,
+              activeRole: stateRef.current.activeRole,
+            });
           } else if (msg.event === 'school:updated') {
-            setSchool(msg.payload);
+            applyAppState({ ...stateRef.current, school: msg.payload });
           } else if (msg.event === 'spj:list') {
-            setSpjPackages(msg.payload);
+            applyAppState({ ...stateRef.current, spjPackages: msg.payload });
           } else if (msg.event === 'spj:updated') {
             const updated = msg.payload as SpjDocumentPackage;
-            setSpjPackages((prev) =>
-              prev.some((s) => s.id === updated.id)
-                ? prev.map((s) => (s.id === updated.id ? updated : s))
-                : [updated, ...prev]
-            );
+            const exists = stateRef.current.spjPackages.some((s) => s.id === updated.id);
+            const spjPackages = exists
+              ? stateRef.current.spjPackages.map((s) => (s.id === updated.id ? updated : s))
+              : [updated, ...stateRef.current.spjPackages];
+            applyAppState({ ...stateRef.current, spjPackages });
           } else if (msg.event === 'notification:new') {
             const notif = msg.payload as VerificationNotification;
-            setNotifications((prev) =>
-              prev.some((n) => n.id === notif.id) ? prev : [notif, ...prev].slice(0, 50)
-            );
+            const notifications = stateRef.current.notifications.some((n) => n.id === notif.id)
+              ? stateRef.current.notifications
+              : [notif, ...stateRef.current.notifications].slice(0, 50);
+            applyAppState({ ...stateRef.current, notifications });
             showToast(notif);
           } else if (msg.event === 'notifications:sync') {
-            setNotifications(msg.payload);
+            applyAppState({ ...stateRef.current, notifications: msg.payload });
           }
         } catch {
           // Ignore malformed WS message
@@ -173,7 +220,7 @@ export default function App() {
       if (timerId) window.clearTimeout(timerId);
       wsRef.current?.close();
     };
-  }, [showToast]);
+  }, [serverAvailable, showToast, applyAppState]);
 
   useEffect(() => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -200,36 +247,68 @@ export default function App() {
     jenisBelanja: JenisBelanja;
     autoCreateSpj: boolean;
   }) => {
-    const resp = await fetch('/api/transactions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await safeParseJsonResponse<{ spjPackage?: { id: string } }>(resp);
-    if (data.spjPackage) {
-      setSelectedSpjId(data.spjPackage.id);
+    if (serverAvailable) {
+      try {
+        const resp = await fetch('/api/transactions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await safeParseJsonResponse<{ spjPackage?: { id: string } }>(resp);
+        if (data.spjPackage) {
+          setSelectedSpjId(data.spjPackage.id);
+        }
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
     }
-    await fetchInitialState();
+    const res = applyCreateTransactionToState(stateRef.current, payload);
+    applyAppState(res.nextState);
+    if (res.spjPackage) setSelectedSpjId(res.spjPackage.id);
+    if (res.notification) showToast(res.notification);
   };
 
   const handleGenerateSpj = async (transactionId: string) => {
-    const resp = await fetch('/api/spj/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transactionId }),
-    });
-    const data = await safeParseJsonResponse<{ spjPackage?: { id: string } }>(resp);
-    await fetchInitialState();
-    if (data.spjPackage?.id) {
-      navigateTo('documents', data.spjPackage.id);
+    if (serverAvailable) {
+      try {
+        const resp = await fetch('/api/spj/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transactionId }),
+        });
+        const data = await safeParseJsonResponse<{ spjPackage?: { id: string } }>(resp);
+        await fetchInitialState();
+        if (data.spjPackage?.id) {
+          navigateTo('documents', data.spjPackage.id);
+        }
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
     }
+    const res = applyGenerateSpjToState(stateRef.current, transactionId);
+    applyAppState(res.nextState);
+    if (res.spjPackage) navigateTo('documents', res.spjPackage.id);
   };
 
   const handleGenerateAllSpj = async () => {
-    const resp = await fetch('/api/spj/generate-all', { method: 'POST' });
-    if (resp.ok) {
-      await fetchInitialState();
+    if (serverAvailable) {
+      try {
+        const resp = await fetch('/api/spj/generate-all', { method: 'POST' });
+        await safeParseJsonResponse(resp);
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
     }
+    const res = applyGenerateAllSpjToState(stateRef.current);
+    applyAppState(res.nextState);
   };
 
   const handleCommitImport = async (payload: {
@@ -239,22 +318,36 @@ export default function App() {
     autoGenerateSpj: boolean;
     replaceExisting?: boolean;
   }) => {
-    const resp = await fetch('/api/import/commit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await safeParseJsonResponse<{
-      school?: SchoolProfile;
-      spjPackages?: SpjDocumentPackage[];
-    }>(resp);
-    if (data.school) {
-      setSchool(data.school);
+    if (serverAvailable) {
+      try {
+        const resp = await fetch('/api/import/commit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await safeParseJsonResponse<{
+          school?: SchoolProfile;
+          spjPackages?: SpjDocumentPackage[];
+        }>(resp);
+        if (data.school) {
+          setSchool(data.school);
+        }
+        if (Array.isArray(data.spjPackages) && data.spjPackages.length > 0) {
+          setSelectedSpjId(data.spjPackages[0].id);
+        }
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
     }
-    if (Array.isArray(data.spjPackages) && data.spjPackages.length > 0) {
-      setSelectedSpjId(data.spjPackages[0].id);
+    const res = applyImportCommitToState(stateRef.current, payload);
+    applyAppState(res.nextState);
+    if (res.addedSpjs.length > 0) {
+      setSelectedSpjId(res.addedSpjs[0].id);
     }
-    await fetchInitialState();
+    showToast(res.notification);
   };
 
   const handleSignSpj = async (payload: {
@@ -267,13 +360,24 @@ export default function App() {
     catatanRevisi?: string;
   }) => {
     if (!signingSpj) return;
-    const resp = await fetch(`/api/spj/${signingSpj.id}/sign`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    await safeParseJsonResponse(resp);
-    await fetchInitialState();
+    if (serverAvailable) {
+      try {
+        const resp = await fetch(`/api/spj/${signingSpj.id}/sign`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        await safeParseJsonResponse(resp);
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    const res = applySignSpjToState(stateRef.current, signingSpj.id, payload);
+    applyAppState(res.nextState);
+    if (res.notification) showToast(res.notification);
   };
 
   const handleSavePdfArchive = async (
@@ -281,41 +385,79 @@ export default function App() {
     pdfBase64: string,
     fileName: string
   ) => {
-    await fetch(`/api/spj/${spjId}/save-pdf`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pdfBase64, fileName }),
-    });
-    await fetchInitialState();
+    if (serverAvailable) {
+      try {
+        const resp = await fetch(`/api/spj/${spjId}/save-pdf`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pdfBase64, fileName }),
+        });
+        await safeParseJsonResponse(resp);
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    applyAppState(applySavePdfArchiveToState(stateRef.current, spjId));
   };
 
   const handleSaveSchool = async (updated: SchoolProfile) => {
-    const resp = await fetch('/api/school', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
-    });
-    if (resp.ok) {
-      await fetchInitialState();
+    if (serverAvailable) {
+      try {
+        const resp = await fetch('/api/school', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updated),
+        });
+        await safeParseJsonResponse(resp);
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
     }
+    applyAppState(applySaveSchoolToState(stateRef.current, updated));
   };
 
   const handleResetDemo = async () => {
-    await fetch('/api/reset-demo', { method: 'POST' });
-    await fetchInitialState();
+    if (serverAvailable) {
+      try {
+        const resp = await fetch('/api/reset-demo', { method: 'POST' });
+        await safeParseJsonResponse(resp);
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    applyAppState(createInitialAppState());
   };
 
   const handleMarkAllNotificationsRead = async () => {
-    await fetch('/api/notifications/read-all', { method: 'POST' });
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    const nextNotifications = stateRef.current.notifications.map((n) => ({ ...n, read: true }));
+    applyAppState({ ...stateRef.current, notifications: nextNotifications });
+    try {
+      await fetch('/api/notifications/read-all', { method: 'POST' });
+    } catch {
+      // Local state already updated
+    }
   };
 
   const handleSelectNotification = async (notif: VerificationNotification) => {
     if (!notif.read) {
-      await fetch(`/api/notifications/${notif.id}/read`, { method: 'POST' });
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
+      const nextNotifications = stateRef.current.notifications.map((n) =>
+        n.id === notif.id ? { ...n, read: true } : n
       );
+      applyAppState({ ...stateRef.current, notifications: nextNotifications });
+      try {
+        await fetch(`/api/notifications/${notif.id}/read`, { method: 'POST' });
+      } catch {
+        // Local state already updated
+      }
     }
     setNotifOpen(false);
     navigateTo('documents', notif.spjId);
