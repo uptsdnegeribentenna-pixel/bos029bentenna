@@ -467,7 +467,12 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
 
                 {/* Kolom 2: Bendahara BOSP */}
                 <div className="sm:pt-6">
-                  <p>Lunas Bayar : {formatTanggalSlash(selectedSpj.tanggalKuitansi)}</p>
+                  <p>
+                    Lunas Bayar :{' '}
+                    {formatTanggalSlash(
+                      selectedSpj.tanggalLunasBayar || selectedSpj.tanggalKuitansi
+                    )}
+                  </p>
                   <p>Bendahara BOSP,</p>
                   <div className="my-2 flex h-16 items-center">
                     {selectedSpj.signatures.bendahara?.signatureDataUrl ? (

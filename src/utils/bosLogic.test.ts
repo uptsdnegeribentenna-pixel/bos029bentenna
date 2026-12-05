@@ -509,3 +509,63 @@ test('applyUpdateTransactionToState recalculates taxes and syncs linked SPJ Kuit
   assert.equal(updated.spjPackage.penerima, 'CV Mitra Solusi Digital');
   assert.equal(updated.spjPackage.terbilang, 'Tiga Juta Tiga Ratus Tiga Puluh Ribu Rupiah');
 });
+
+test('applyUpdateTransactionToState updates Nota Pesanan, BAST, Tanggal Transaksi, and Tanggal Lunas Bayar', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    tanggal: '2026-05-12',
+    tanggalLunasBayar: '2026-05-15',
+    nomorNotaPesanan: 'NP/777/BOS/V/2026',
+    tanggalNotaPesanan: '2026-05-08',
+    nomorBast: 'BAST/777/BOS/V/2026',
+    tanggalBast: '2026-05-11',
+  });
+
+  assert.ok(updated.transaction);
+  assert.equal(updated.transaction.tanggal, '2026-05-12');
+  assert.equal(updated.transaction.tanggalLunasBayar, '2026-05-15');
+  assert.equal(updated.transaction.nomorNotaPesanan, 'NP/777/BOS/V/2026');
+  assert.equal(updated.transaction.tanggalNotaPesanan, '2026-05-08');
+  assert.equal(updated.transaction.nomorBast, 'BAST/777/BOS/V/2026');
+  assert.equal(updated.transaction.tanggalBast, '2026-05-11');
+
+  assert.ok(updated.spjPackage);
+  assert.equal(updated.spjPackage.tanggalKuitansi, '2026-05-12');
+  assert.equal(updated.spjPackage.tanggalLunasBayar, '2026-05-15');
+  assert.equal(updated.spjPackage.nomorNotaPesanan, 'NP/777/BOS/V/2026');
+  assert.equal(updated.spjPackage.tanggalNotaPesanan, '2026-05-08');
+  assert.equal(updated.spjPackage.nomorBast, 'BAST/777/BOS/V/2026');
+  assert.equal(updated.spjPackage.tanggalBast, '2026-05-11');
+  assert.equal(updated.spjPackage.batasPengiriman, '2026-05-11');
+});
+
+test('applyDeleteTransactionToState and applyClearAllDataToState delete single or all data cleanly', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyClearAllDataToState, applyDeleteTransactionToState } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const initialTxCount = initial.transactions.length;
+  const initialSpjCount = initial.spjPackages.length;
+  const initialRapbsCount = initial.rapbs.length;
+  const targetTx = initial.transactions[0];
+
+  const afterSingle = applyDeleteTransactionToState(initial, targetTx.id);
+  assert.equal(afterSingle.transactions.length, initialTxCount - 1);
+  assert.equal(afterSingle.spjPackages.length, initialSpjCount - 1);
+  assert.ok(!afterSingle.transactions.some((t) => t.id === targetTx.id));
+  assert.ok(!afterSingle.spjPackages.some((s) => s.transactionId === targetTx.id));
+
+  const clearedBkuOnly = applyClearAllDataToState(afterSingle, false);
+  assert.equal(clearedBkuOnly.nextState.transactions.length, 0);
+  assert.equal(clearedBkuOnly.nextState.spjPackages.length, 0);
+  assert.equal(clearedBkuOnly.nextState.rapbs.length, initialRapbsCount);
+
+  const clearedAll = applyClearAllDataToState(afterSingle, true);
+  assert.equal(clearedAll.nextState.transactions.length, 0);
+  assert.equal(clearedAll.nextState.spjPackages.length, 0);
+  assert.equal(clearedAll.nextState.rapbs.length, 0);
+});

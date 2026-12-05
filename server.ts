@@ -239,6 +239,11 @@ async function startServer() {
               },
             ],
       source: body.source || 'manual',
+      nomorNotaPesanan: body.nomorNotaPesanan?.trim() || undefined,
+      tanggalNotaPesanan: body.tanggalNotaPesanan?.trim() || undefined,
+      nomorBast: body.nomorBast?.trim() || undefined,
+      tanggalBast: body.tanggalBast?.trim() || undefined,
+      tanggalLunasBayar: body.tanggalLunasBayar?.trim() || undefined,
     };
 
     let createdSpj: SpjDocumentPackage | undefined;
@@ -305,6 +310,61 @@ async function startServer() {
     });
 
     res.json({ transaction: updatedTx, spjPackage: updatedSpj });
+  });
+
+  app.delete('/api/transactions/:id', (req, res) => {
+    const { id } = req.params;
+    const txIdx = state.transactions.findIndex((t) => t.id === id);
+    if (txIdx === -1) {
+      res.status(404).json({ error: 'Transaksi BKU tidak ditemukan.' });
+      return;
+    }
+
+    const removed = state.transactions[txIdx];
+    state.transactions = state.transactions.filter((t) => t.id !== id);
+    state.spjPackages = state.spjPackages.filter(
+      (s) => s.transactionId !== id && s.id !== removed.spjId
+    );
+
+    saveState(state);
+    broadcastEvent('state:sync', {
+      transactions: state.transactions,
+      spjPackages: state.spjPackages,
+    });
+
+    res.json({ deletedId: id });
+  });
+
+  app.delete('/api/transactions', (req, res) => {
+    const includeRapbs =
+      req.query.includeRapbs === '1' || req.query.includeRapbs === 'true';
+
+    state.transactions = [];
+    state.spjPackages = [];
+    if (includeRapbs) {
+      state.rapbs = [];
+    }
+
+    saveState(state);
+    broadcastEvent('state:sync', {
+      rapbs: state.rapbs,
+      transactions: state.transactions,
+      spjPackages: state.spjPackages,
+    });
+
+    pushNotification({
+      spjId: 'spj-cleared',
+      nomorKuitansi: 'Data BKU',
+      judul: includeRapbs ? 'Seluruh Data BKU, SPJ & RAPBS Dihapus' : 'Seluruh Data BKU & SPJ Dihapus',
+      pesan: includeRapbs
+        ? 'Seluruh transaksi BKU, paket SPJ, dan pos RAPBS telah dikosongkan.'
+        : 'Seluruh transaksi BKU dan paket SPJ telah dikosongkan.',
+      status: 'draft',
+      actorName: state.school.namaBendahara || 'Bendahara BOS',
+      actorRole: 'bendahara',
+    });
+
+    res.json({ cleared: true, includeRapbs });
   });
 
   app.post('/api/spj/generate', (req, res) => {

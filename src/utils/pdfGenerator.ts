@@ -542,7 +542,11 @@ async function renderKuitansiPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text('Setuju bayar', col1X, y);
   doc.text(/UPT/i.test(s.namaSekolah) ? 'Kepala UPT,' : 'Kepala Sekolah,', col1X, y + 4.8);
 
-  doc.text(`Lunas Bayar : ${formatTanggalSlash(spj.tanggalKuitansi)}`, col2X, y);
+  doc.text(
+    `Lunas Bayar : ${formatTanggalSlash(spj.tanggalLunasBayar || spj.tanggalKuitansi)}`,
+    col2X,
+    y
+  );
   doc.text('Bendahara BOSP,', col2X, y + 4.8);
 
   doc.text('Yang Menerima,', col3X, y + 4.8);

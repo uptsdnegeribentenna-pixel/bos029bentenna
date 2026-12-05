@@ -7,6 +7,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
   Wand2,
   X,
   AlertTriangle,
@@ -22,6 +23,8 @@ import {
   calculateBosTaxes,
   formatRupiah,
   formatTanggalIndonesia,
+  generateDocumentNumbers,
+  shiftIsoDate,
   type TransactionUpdateInput,
 } from '../utils/bosLogic';
 
@@ -41,11 +44,18 @@ interface TransactionsLedgerProps {
     jumlahBruto: number;
     jenisBelanja: JenisBelanja;
     autoCreateSpj: boolean;
+    nomorNotaPesanan?: string;
+    tanggalNotaPesanan?: string;
+    nomorBast?: string;
+    tanggalBast?: string;
+    tanggalLunasBayar?: string;
   }) => Promise<void>;
   onUpdateTransaction: (
     transactionId: string,
     payload: TransactionUpdateInput
   ) => Promise<void>;
+  onDeleteTransaction: (transactionId: string) => Promise<void>;
+  onClearAllData: (includeRapbs: boolean) => Promise<void>;
   onGenerateSpj: (transactionId: string) => Promise<void>;
   onGenerateAllSpj: () => Promise<void>;
   onOpenSpjDocument: (spjId: string) => void;
@@ -59,6 +69,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   rapbs,
   onCreateTransaction,
   onUpdateTransaction,
+  onDeleteTransaction,
+  onClearAllData,
   onGenerateSpj,
   onGenerateAllSpj,
   onOpenSpjDocument,
@@ -70,9 +82,22 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [batchGenerating, setBatchGenerating] = useState(false);
 
+  // Delete confirmation modal state
+  const [deleteConfirm, setDeleteConfirm] = useState<
+    { mode: 'single'; tx: BkuTransaction } | { mode: 'all' } | null
+  >(null);
+  const [clearIncludeRapbs, setClearIncludeRapbs] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   // Transaction form state (shared for Create & Edit)
   const [tanggal, setTanggal] = useState('2026-03-20');
+  const [tanggalLunasBayar, setTanggalLunasBayar] = useState('2026-03-20');
   const [noBukti, setNoBukti] = useState('');
+  const [nomorNotaPesanan, setNomorNotaPesanan] = useState('');
+  const [tanggalNotaPesanan, setTanggalNotaPesanan] = useState('');
+  const [nomorBast, setNomorBast] = useState('');
+  const [tanggalBast, setTanggalBast] = useState('');
   const [kodeKegiatan, setKodeKegiatan] = useState(rapbs[0]?.kodeKegiatan || '03.03.01');
   const [kodeRekening, setKodeRekening] = useState(rapbs[0]?.kodeRekening || '5.1.02.01.0001');
   const [uraian, setUraian] = useState('');
@@ -84,11 +109,25 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const spjByTx = useMemo(() => {
+    const map = new Map<string, SpjDocumentPackage>();
+    for (const s of spjPackages) {
+      map.set(s.transactionId, s);
+    }
+    return map;
+  }, [spjPackages]);
+
   const openCreateModal = () => {
+    const defaultDate = '2026-03-20';
     setEditingTx(null);
     setFormError(null);
-    setTanggal('2026-03-20');
+    setTanggal(defaultDate);
+    setTanggalLunasBayar(defaultDate);
     setNoBukti('');
+    setNomorNotaPesanan('');
+    setTanggalNotaPesanan(shiftIsoDate(defaultDate, -3));
+    setNomorBast('');
+    setTanggalBast(shiftIsoDate(defaultDate, -1));
     setKodeKegiatan(rapbs[0]?.kodeKegiatan || '03.03.01');
     setKodeRekening(rapbs[0]?.kodeRekening || '5.1.02.01.0001');
     setUraian('');
@@ -101,10 +140,32 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   };
 
   const openEditModal = (tx: BkuTransaction) => {
+    const linkedSpj = spjByTx.get(tx.id);
+    const fallbackNums = generateDocumentNumbers(tx.noBukti, tx.tanggal, 1);
+
     setEditingTx(tx);
     setFormError(null);
     setTanggal(tx.tanggal);
+    setTanggalLunasBayar(
+      linkedSpj?.tanggalLunasBayar || tx.tanggalLunasBayar || tx.tanggal
+    );
     setNoBukti(tx.noBukti);
+    setNomorNotaPesanan(
+      linkedSpj?.nomorNotaPesanan ||
+        tx.nomorNotaPesanan ||
+        fallbackNums.nomorNotaPesanan
+    );
+    setTanggalNotaPesanan(
+      linkedSpj?.tanggalNotaPesanan ||
+        tx.tanggalNotaPesanan ||
+        shiftIsoDate(tx.tanggal, -3)
+    );
+    setNomorBast(
+      linkedSpj?.nomorBast || tx.nomorBast || fallbackNums.nomorBast
+    );
+    setTanggalBast(
+      linkedSpj?.tanggalBast || tx.tanggalBast || shiftIsoDate(tx.tanggal, -1)
+    );
     setKodeKegiatan(tx.kodeKegiatan);
     setKodeRekening(tx.kodeRekening);
     setUraian(tx.uraian);
@@ -115,14 +176,6 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     setJenisBelanja(tx.jenisBelanja);
     setShowModal(true);
   };
-
-  const spjByTx = useMemo(() => {
-    const map = new Map<string, SpjDocumentPackage>();
-    for (const s of spjPackages) {
-      map.set(s.transactionId, s);
-    }
-    return map;
-  }, [spjPackages]);
 
   const ungeneratedCount = transactions.filter((t) => !spjByTx.has(t.id)).length;
 
@@ -169,7 +222,12 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       if (editingTx) {
         await onUpdateTransaction(editingTx.id, {
           tanggal,
+          tanggalLunasBayar: tanggalLunasBayar.trim() || tanggal,
           noBukti: noBukti.trim() || editingTx.noBukti,
+          nomorNotaPesanan: nomorNotaPesanan.trim() || undefined,
+          tanggalNotaPesanan: tanggalNotaPesanan.trim() || undefined,
+          nomorBast: nomorBast.trim() || undefined,
+          tanggalBast: tanggalBast.trim() || undefined,
           kodeKegiatan: kodeKegiatan.trim() || editingTx.kodeKegiatan,
           kodeRekening: kodeRekening.trim() || editingTx.kodeRekening,
           uraian: uraian.trim(),
@@ -182,7 +240,12 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       } else {
         await onCreateTransaction({
           tanggal,
+          tanggalLunasBayar: tanggalLunasBayar.trim() || tanggal,
           noBukti: noBukti.trim() || `BKU-${String(transactions.length + 1).padStart(3, '0')}`,
+          nomorNotaPesanan: nomorNotaPesanan.trim() || undefined,
+          tanggalNotaPesanan: tanggalNotaPesanan.trim() || undefined,
+          nomorBast: nomorBast.trim() || undefined,
+          tanggalBast: tanggalBast.trim() || undefined,
           kodeKegiatan,
           kodeRekening,
           uraian: uraian.trim(),
@@ -200,6 +263,25 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       setFormError(err instanceof Error ? err.message : 'Gagal menyimpan transaksi.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteConfirm) return;
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      if (deleteConfirm.mode === 'single') {
+        await onDeleteTransaction(deleteConfirm.tx.id);
+      } else {
+        await onClearAllData(clearIncludeRapbs);
+      }
+      setDeleteConfirm(null);
+      setClearIncludeRapbs(false);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Gagal menghapus data.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -268,6 +350,19 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 : `Buat Semua SPJ (${ungeneratedCount})`}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteError(null);
+              setClearIncludeRapbs(false);
+              setDeleteConfirm({ mode: 'all' });
+            }}
+            disabled={transactions.length === 0 && rapbs.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Hapus Semua Data
+          </button>
           <button
             type="button"
             onClick={openCreateModal}
@@ -355,7 +450,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                         )}
                       </td>
                       <td className="px-4 py-3.5 text-right align-top whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-2">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => openEditModal(tx)}
@@ -364,6 +459,18 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeleteConfirm({ mode: 'single', tx });
+                            }}
+                            aria-label={`Hapus transaksi ${tx.noBukti}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Hapus
                           </button>
                           {!spj ? (
                             <button
@@ -410,8 +517,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           aria-modal="true"
           aria-labelledby="bku-modal-title"
         >
-          <div className="w-full max-w-xl rounded-xl border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
                 <h2 id="bku-modal-title" className="text-base font-semibold text-slate-900">
                   {editingTx
@@ -420,7 +527,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 </h2>
                 <p className="text-xs text-slate-500">
                   {editingTx
-                    ? 'Perubahan otomatis memperbarui pajak BOS serta Kuitansi, BAST, dan Nota Pesanan terkait.'
+                    ? 'Perubahan otomatis memperbarui pajak BOS serta nomor & tanggal pada Kuitansi, BAST, dan Nota Pesanan.'
                     : 'Menghasilkan Kuitansi, BAST, dan Nota Pesanan beserta perhitungan pajak BOS otomatis.'}
                 </p>
               </div>
@@ -437,17 +544,29 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSubmitForm} className="space-y-4 p-6">
+            <form onSubmit={handleSubmitForm} className="space-y-4 overflow-y-auto p-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
                   <label htmlFor="tx-tanggal" className="mb-1 block text-xs font-medium text-slate-700">
-                    Tanggal Belanja
+                    Tanggal Transaksi
                   </label>
                   <input
                     id="tx-tanggal"
                     type="date"
                     value={tanggal}
                     onChange={(e) => setTanggal(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="tx-tanggal-lunas" className="mb-1 block text-xs font-medium text-slate-700">
+                    Tanggal Lunas Bayar
+                  </label>
+                  <input
+                    id="tx-tanggal-lunas"
+                    type="date"
+                    value={tanggalLunasBayar}
+                    onChange={(e) => setTanggalLunasBayar(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                   />
                 </div>
@@ -464,21 +583,80 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label htmlFor="tx-jenis" className="mb-1 block text-xs font-medium text-slate-700">
-                    Jenis Belanja
-                  </label>
-                  <select
-                    id="tx-jenis"
-                    value={jenisBelanja}
-                    onChange={(e) => setJenisBelanja(e.target.value as JenisBelanja)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
-                  >
-                    <option value="barang">Belanja Barang / Habis Pakai</option>
-                    <option value="modal">Belanja Modal / Peralatan</option>
-                    <option value="jasa">Belanja Jasa / Servis</option>
-                  </select>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Penomoran &amp; Tanggal Dokumen SPJ (Nota Pesanan &amp; BAST)
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="tx-nomor-nota" className="mb-1 block text-xs font-medium text-slate-700">
+                      Nomor Nota Pesanan
+                    </label>
+                    <input
+                      id="tx-nomor-nota"
+                      type="text"
+                      value={nomorNotaPesanan}
+                      onChange={(e) => setNomorNotaPesanan(e.target.value)}
+                      placeholder="Otomatis (NP/001/BOS/...)"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tx-tanggal-nota" className="mb-1 block text-xs font-medium text-slate-700">
+                      Tanggal Nota Pesanan
+                    </label>
+                    <input
+                      id="tx-tanggal-nota"
+                      type="date"
+                      value={tanggalNotaPesanan}
+                      onChange={(e) => setTanggalNotaPesanan(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tx-nomor-bast" className="mb-1 block text-xs font-medium text-slate-700">
+                      Nomor BAST
+                    </label>
+                    <input
+                      id="tx-nomor-bast"
+                      type="text"
+                      value={nomorBast}
+                      onChange={(e) => setNomorBast(e.target.value)}
+                      placeholder="Otomatis (BAST/001/BOS/...)"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tx-tanggal-bast" className="mb-1 block text-xs font-medium text-slate-700">
+                      Tanggal BAST
+                    </label>
+                    <input
+                      id="tx-tanggal-bast"
+                      type="date"
+                      value={tanggalBast}
+                      onChange={(e) => setTanggalBast(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                  </div>
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor="tx-jenis" className="mb-1 block text-xs font-medium text-slate-700">
+                  Jenis Belanja
+                </label>
+                <select
+                  id="tx-jenis"
+                  value={jenisBelanja}
+                  onChange={(e) => setJenisBelanja(e.target.value as JenisBelanja)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                >
+                  <option value="barang">Belanja Barang / Habis Pakai</option>
+                  <option value="modal">Belanja Modal / Peralatan</option>
+                  <option value="jasa">Belanja Jasa / Servis</option>
+                </select>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -663,6 +841,101 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Delete Single / Delete All Confirmation Modal */}
+      {deleteConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-modal-title"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-700">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 id="delete-modal-title" className="text-base font-semibold text-slate-900">
+                  {deleteConfirm.mode === 'single'
+                    ? `Hapus Transaksi ${deleteConfirm.tx.noBukti}?`
+                    : 'Hapus Seluruh Data BKU & SPJ?'}
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  {deleteConfirm.mode === 'single' ? (
+                    <>
+                      Transaksi{' '}
+                      <span className="font-semibold text-slate-900">
+                        {deleteConfirm.tx.uraian}
+                      </span>{' '}
+                      ({formatRupiah(deleteConfirm.tx.jumlahBruto)}) beserta paket SPJ
+                      (Kuitansi, BAST, dan Nota Pesanan) terkait akan dihapus permanen.
+                    </>
+                  ) : (
+                    <>
+                      Seluruh{' '}
+                      <span className="font-semibold text-slate-900">
+                        {transactions.length} transaksi BKU
+                      </span>{' '}
+                      dan{' '}
+                      <span className="font-semibold text-slate-900">
+                        {spjPackages.length} paket dokumen SPJ
+                      </span>{' '}
+                      akan dihapus. Tindakan ini tidak dapat dibatalkan.
+                    </>
+                  )}
+                </p>
+
+                {deleteConfirm.mode === 'all' && rapbs.length > 0 && (
+                  <label className="mt-3 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={clearIncludeRapbs}
+                      onChange={(e) => setClearIncludeRapbs(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-red-600 focus:ring-red-500"
+                    />
+                    <span>
+                      Hapus juga seluruh pos anggaran RAPBS ({rapbs.length} item)
+                    </span>
+                  </label>
+                )}
+
+                {deleteError && (
+                  <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+                    {deleteError}
+                  </div>
+                )}
+
+                <div className="mt-5 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => {
+                      setDeleteConfirm(null);
+                      setDeleteError(null);
+                    }}
+                    className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={handleConfirmDelete}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {deleting
+                      ? 'Menghapus...'
+                      : deleteConfirm.mode === 'single'
+                        ? 'Ya, Hapus Transaksi'
+                        : 'Ya, Hapus Semua Data'}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

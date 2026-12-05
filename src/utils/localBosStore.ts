@@ -211,6 +211,11 @@ export function applyCreateTransactionToState(
     jumlahBruto: number;
     jenisBelanja: JenisBelanja;
     autoCreateSpj: boolean;
+    nomorNotaPesanan?: string;
+    tanggalNotaPesanan?: string;
+    nomorBast?: string;
+    tanggalBast?: string;
+    tanggalLunasBayar?: string;
   }
 ): {
   nextState: BosAppState;
@@ -256,6 +261,11 @@ export function applyCreateTransactionToState(
       },
     ],
     source: 'manual',
+    nomorNotaPesanan: payload.nomorNotaPesanan?.trim() || undefined,
+    tanggalNotaPesanan: payload.tanggalNotaPesanan?.trim() || undefined,
+    nomorBast: payload.nomorBast?.trim() || undefined,
+    tanggalBast: payload.tanggalBast?.trim() || undefined,
+    tanggalLunasBayar: payload.tanggalLunasBayar?.trim() || undefined,
   };
 
   let spjPackage: SpjDocumentPackage | null = null;
@@ -329,6 +339,50 @@ export function applyUpdateTransactionToState(
     },
     transaction: updatedTx,
     spjPackage: updatedSpj || null,
+  };
+}
+
+export function applyDeleteTransactionToState(
+  state: BosAppState,
+  transactionId: string
+): BosAppState {
+  const target = state.transactions.find((t) => t.id === transactionId);
+  if (!target) return state;
+
+  return {
+    ...state,
+    transactions: state.transactions.filter((t) => t.id !== transactionId),
+    spjPackages: state.spjPackages.filter(
+      (s) => s.transactionId !== transactionId && s.id !== target.spjId
+    ),
+  };
+}
+
+export function applyClearAllDataToState(
+  state: BosAppState,
+  includeRapbs = false
+): { nextState: BosAppState; notification: VerificationNotification } {
+  const added = prependNotification(state.notifications, {
+    spjId: 'spj-cleared',
+    nomorKuitansi: 'Data BKU',
+    judul: includeRapbs ? 'Seluruh Data BKU, SPJ & RAPBS Dihapus' : 'Seluruh Data BKU & SPJ Dihapus',
+    pesan: includeRapbs
+      ? 'Seluruh transaksi BKU, paket SPJ, dan pos RAPBS telah dikosongkan.'
+      : 'Seluruh transaksi BKU dan paket SPJ telah dikosongkan.',
+    status: 'draft',
+    actorName: state.school.namaBendahara || 'Bendahara BOS',
+    actorRole: 'bendahara',
+  });
+
+  return {
+    nextState: {
+      ...state,
+      transactions: [],
+      spjPackages: [],
+      rapbs: includeRapbs ? [] : state.rapbs,
+      notifications: added.notifications,
+    },
+    notification: added.notification,
   };
 }
 

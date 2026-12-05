@@ -323,9 +323,13 @@ export function createSpjPackageFromTransaction(
   seq: number
 ): SpjDocumentPackage {
   const nums = generateDocumentNumbers(tx.noBukti, tx.tanggal, seq);
-  const tanggalNotaPesanan = shiftIsoDate(tx.tanggal, -3);
-  const tanggalBast = shiftIsoDate(tx.tanggal, -1);
-  const batasPengiriman = shiftIsoDate(tx.tanggal, -1);
+  const nomorNotaPesanan = tx.nomorNotaPesanan?.trim() || nums.nomorNotaPesanan;
+  const nomorBast = tx.nomorBast?.trim() || nums.nomorBast;
+  const nomorKuitansi = nums.nomorKuitansi;
+  const tanggalNotaPesanan = tx.tanggalNotaPesanan?.trim() || shiftIsoDate(tx.tanggal, -3);
+  const tanggalBast = tx.tanggalBast?.trim() || shiftIsoDate(tx.tanggal, -1);
+  const tanggalLunasBayar = tx.tanggalLunasBayar?.trim() || tx.tanggal;
+  const batasPengiriman = tanggalBast;
   const nowIso = new Date().toISOString();
   const id = tx.spjId || `spj-${tx.id}`;
 
@@ -345,9 +349,9 @@ export function createSpjPackageFromTransaction(
 
   const documentHash = computeDocumentFingerprint({
     id,
-    nomorNotaPesanan: nums.nomorNotaPesanan,
-    nomorBast: nums.nomorBast,
-    nomorKuitansi: nums.nomorKuitansi,
+    nomorNotaPesanan,
+    nomorBast,
+    nomorKuitansi,
     jumlahBruto: tx.jumlahBruto,
     penerima: tx.penerima,
     tanggalKuitansi: tx.tanggal,
@@ -357,12 +361,13 @@ export function createSpjPackageFromTransaction(
     id,
     transactionId: tx.id,
     noBuktiBku: tx.noBukti,
-    nomorNotaPesanan: nums.nomorNotaPesanan,
-    nomorBast: nums.nomorBast,
-    nomorKuitansi: nums.nomorKuitansi,
+    nomorNotaPesanan,
+    nomorBast,
+    nomorKuitansi,
     tanggalNotaPesanan,
     tanggalBast,
     tanggalKuitansi: tx.tanggal,
+    tanggalLunasBayar,
     batasPengiriman,
     sekolah: { ...school },
     penerima: tx.penerima,
@@ -399,6 +404,11 @@ export interface TransactionUpdateInput {
   npwpPenerima?: string;
   jumlahBruto?: number;
   jenisBelanja?: JenisBelanja;
+  nomorNotaPesanan?: string;
+  tanggalNotaPesanan?: string;
+  nomorBast?: string;
+  tanggalBast?: string;
+  tanggalLunasBayar?: string;
 }
 
 export function applyTransactionUpdate(
@@ -455,6 +465,36 @@ export function applyTransactionUpdate(
     ];
   }
 
+  const seqMatch = existingSpj ? /\/(\d+)\//.exec(existingSpj.nomorNotaPesanan) : null;
+  const seq = seqMatch ? Number(seqMatch[1]) : 1;
+  const nums = generateDocumentNumbers(noBukti, tanggal, seq);
+
+  const nomorNotaPesanan =
+    patch.nomorNotaPesanan?.trim() ||
+    existingSpj?.nomorNotaPesanan ||
+    existingTx.nomorNotaPesanan ||
+    nums.nomorNotaPesanan;
+  const tanggalNotaPesanan =
+    patch.tanggalNotaPesanan?.trim() ||
+    existingSpj?.tanggalNotaPesanan ||
+    existingTx.tanggalNotaPesanan ||
+    shiftIsoDate(tanggal, -3);
+  const nomorBast =
+    patch.nomorBast?.trim() ||
+    existingSpj?.nomorBast ||
+    existingTx.nomorBast ||
+    nums.nomorBast;
+  const tanggalBast =
+    patch.tanggalBast?.trim() ||
+    existingSpj?.tanggalBast ||
+    existingTx.tanggalBast ||
+    shiftIsoDate(tanggal, -1);
+  const tanggalLunasBayar =
+    patch.tanggalLunasBayar?.trim() ||
+    existingSpj?.tanggalLunasBayar ||
+    existingTx.tanggalLunasBayar ||
+    tanggal;
+
   const updatedTx: BkuTransaction = {
     ...existingTx,
     tanggal,
@@ -473,21 +513,23 @@ export function applyTransactionUpdate(
     pph23: tax.pph23,
     jumlahNetto: tax.netto,
     items,
+    nomorNotaPesanan,
+    tanggalNotaPesanan,
+    nomorBast,
+    tanggalBast,
+    tanggalLunasBayar,
   };
 
   if (!existingSpj) {
     return { updatedTx };
   }
 
-  const seqMatch = /\/(\d+)\//.exec(existingSpj.nomorNotaPesanan);
-  const seq = seqMatch ? Number(seqMatch[1]) : 1;
-  const nums = generateDocumentNumbers(noBukti, tanggal, seq);
   const nowIso = new Date().toISOString();
 
   const documentHash = computeDocumentFingerprint({
     id: existingSpj.id,
-    nomorNotaPesanan: existingSpj.nomorNotaPesanan,
-    nomorBast: existingSpj.nomorBast,
+    nomorNotaPesanan,
+    nomorBast,
     nomorKuitansi: nums.nomorKuitansi,
     jumlahBruto: bruto,
     penerima,
@@ -497,11 +539,14 @@ export function applyTransactionUpdate(
   const updatedSpj: SpjDocumentPackage = {
     ...existingSpj,
     noBuktiBku: noBukti,
+    nomorNotaPesanan,
+    nomorBast,
     nomorKuitansi: nums.nomorKuitansi,
-    tanggalNotaPesanan: shiftIsoDate(tanggal, -3),
-    tanggalBast: shiftIsoDate(tanggal, -1),
+    tanggalNotaPesanan,
+    tanggalBast,
     tanggalKuitansi: tanggal,
-    batasPengiriman: shiftIsoDate(tanggal, -1),
+    tanggalLunasBayar,
+    batasPengiriman: tanggalBast,
     penerima,
     alamatPenerima,
     npwpPenerima,

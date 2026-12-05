@@ -20,7 +20,9 @@ import { TransactionsLedger } from './components/TransactionsLedger';
 import { createInitialAppState, defaultSchoolProfile } from './data/seedData';
 import { isApiUnavailableError, safeParseJsonResponse } from './utils/httpUtils';
 import {
+  applyClearAllDataToState,
   applyCreateTransactionToState,
+  applyDeleteTransactionToState,
   applyGenerateAllSpjToState,
   applyGenerateSpjToState,
   applyImportCommitToState,
@@ -248,6 +250,11 @@ export default function App() {
     jumlahBruto: number;
     jenisBelanja: JenisBelanja;
     autoCreateSpj: boolean;
+    nomorNotaPesanan?: string;
+    tanggalNotaPesanan?: string;
+    nomorBast?: string;
+    tanggalBast?: string;
+    tanggalLunasBayar?: string;
   }) => {
     if (serverAvailable) {
       try {
@@ -294,6 +301,43 @@ export default function App() {
     }
     const res = applyUpdateTransactionToState(stateRef.current, transactionId, payload);
     applyAppState(res.nextState);
+  };
+
+  const handleDeleteTransaction = async (transactionId: string) => {
+    if (serverAvailable) {
+      try {
+        const resp = await fetch(`/api/transactions/${transactionId}`, {
+          method: 'DELETE',
+        });
+        await safeParseJsonResponse(resp);
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    applyAppState(applyDeleteTransactionToState(stateRef.current, transactionId));
+  };
+
+  const handleClearAllData = async (includeRapbs: boolean) => {
+    if (serverAvailable) {
+      try {
+        const resp = await fetch(
+          `/api/transactions?includeRapbs=${includeRapbs ? '1' : '0'}`,
+          { method: 'DELETE' }
+        );
+        await safeParseJsonResponse(resp);
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    const res = applyClearAllDataToState(stateRef.current, includeRapbs);
+    applyAppState(res.nextState);
+    showToast(res.notification);
   };
 
   const handleGenerateSpj = async (transactionId: string) => {
@@ -693,6 +737,8 @@ export default function App() {
                       rapbs={rapbs}
                       onCreateTransaction={handleCreateTransaction}
                       onUpdateTransaction={handleUpdateTransaction}
+                      onDeleteTransaction={handleDeleteTransaction}
+                      onClearAllData={handleClearAllData}
                       onGenerateSpj={handleGenerateSpj}
                       onGenerateAllSpj={handleGenerateAllSpj}
                       onOpenSpjDocument={(spjId) => navigateTo('documents', spjId)}

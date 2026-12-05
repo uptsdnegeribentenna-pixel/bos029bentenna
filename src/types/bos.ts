@@ -81,6 +81,11 @@ export interface BkuTransaction {
   source: 'bku_pdf' | 'rapbs_pdf' | 'manual' | 'seed';
   spjId?: string;
   rapbsMatchId?: string;
+  nomorNotaPesanan?: string;
+  tanggalNotaPesanan?: string;
+  nomorBast?: string;
+  tanggalBast?: string;
+  tanggalLunasBayar?: string;
 }
 
 export interface DigitalSignature {
@@ -104,6 +109,7 @@ export interface SpjDocumentPackage {
   tanggalNotaPesanan: string;
   tanggalBast: string;
   tanggalKuitansi: string;
+  tanggalLunasBayar?: string;
   batasPengiriman: string;
   sekolah: SchoolProfile;
   penerima: string;
