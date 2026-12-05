@@ -307,13 +307,32 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
               {selectedSpj.sekolah.namaSekolah}
             </h2>
             <p className="mt-1 text-xs text-slate-600">
-              {selectedSpj.sekolah.alamat}, Kec. {selectedSpj.sekolah.kecamatan},{' '}
-              {selectedSpj.sekolah.kabupaten}, {selectedSpj.sekolah.provinsi}{' '}
-              {selectedSpj.sekolah.kodePos}
+              {[
+                selectedSpj.sekolah.alamat,
+                selectedSpj.sekolah.kecamatan &&
+                !/kec\./i.test(selectedSpj.sekolah.alamat)
+                  ? `Kec. ${selectedSpj.sekolah.kecamatan}`
+                  : '',
+                selectedSpj.sekolah.kabupaten,
+                [selectedSpj.sekolah.provinsi, selectedSpj.sekolah.kodePos]
+                  .filter((x) => x && x !== '-')
+                  .join(' '),
+              ]
+                .filter((x) => x && x !== '-')
+                .join(', ')}
             </p>
             <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-              NPSN: {selectedSpj.sekolah.npsn} · Telp: {selectedSpj.sekolah.telepon} · Email:{' '}
-              {selectedSpj.sekolah.email}
+              {[
+                `NPSN: ${selectedSpj.sekolah.npsn}`,
+                selectedSpj.sekolah.telepon && selectedSpj.sekolah.telepon !== '-'
+                  ? `Telp: ${selectedSpj.sekolah.telepon}`
+                  : '',
+                selectedSpj.sekolah.email && selectedSpj.sekolah.email !== '-'
+                  ? `Email: ${selectedSpj.sekolah.email}`
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           </header>
 

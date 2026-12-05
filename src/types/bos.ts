@@ -163,3 +163,24 @@ export interface BosAppState {
   notifications: VerificationNotification[];
   activeRole: UserRole;
 }
+
+export interface BkuCashSummary {
+  bulan?: string;
+  tahun?: string;
+  saldoAwal?: number;
+  totalPenerimaan?: number;
+  totalPengeluaran?: number;
+  saldoAkhir?: number;
+  saldoBank?: number;
+  saldoTunai?: number;
+  taxEntriesCount: number;
+}
+
+export interface ArkasExtractResult {
+  documentType: 'bku' | 'rapbs' | 'bundle';
+  schoolPatch: Partial<SchoolProfile>;
+  rapbsItems: RapbsItem[];
+  transactions: BkuTransaction[];
+  bkuSummary?: BkuCashSummary;
+  warnings: string[];
+}

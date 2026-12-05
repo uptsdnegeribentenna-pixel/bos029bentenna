@@ -127,6 +127,7 @@ export default function App() {
             setNotifications(msg.payload.notifications);
             setLoading(false);
           } else if (msg.event === 'state:sync') {
+            if (msg.payload.school) setSchool(msg.payload.school);
             if (msg.payload.rapbs) setRapbs(msg.payload.rapbs);
             if (msg.payload.transactions) setTransactions(msg.payload.transactions);
             if (msg.payload.spjPackages) setSpjPackages(msg.payload.spjPackages);
@@ -235,7 +236,9 @@ export default function App() {
   const handleCommitImport = async (payload: {
     transactions: BkuTransaction[];
     rapbsItems: RapbsItem[];
+    schoolPatch?: Partial<SchoolProfile>;
     autoGenerateSpj: boolean;
+    replaceExisting?: boolean;
   }) => {
     const resp = await fetch('/api/import/commit', {
       method: 'POST',
@@ -244,6 +247,9 @@ export default function App() {
     });
     const data = await resp.json();
     if (!resp.ok) throw new Error(data.error || 'Gagal menyimpan data impor.');
+    if (data.school) {
+      setSchool(data.school);
+    }
     if (Array.isArray(data.spjPackages) && data.spjPackages.length > 0) {
       setSelectedSpjId(data.spjPackages[0].id);
     }

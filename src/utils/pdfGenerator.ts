@@ -74,18 +74,20 @@ function drawKopSurat(doc: jsPDF, spj: SpjDocumentPackage): number {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
-  doc.text(
-    `${s.alamat}, Kec. ${s.kecamatan}, ${s.kabupaten}, ${s.provinsi} ${s.kodePos}`,
-    pageWidth / 2,
-    27,
-    { align: 'center' }
-  );
-  doc.text(
-    `NPSN: ${s.npsn}  |  Telp: ${s.telepon}  |  Email: ${s.email}`,
-    pageWidth / 2,
-    31.5,
-    { align: 'center' }
-  );
+  const addressParts = [
+    s.alamat,
+    s.kecamatan && !/kec\./i.test(s.alamat) ? `Kec. ${s.kecamatan}` : '',
+    s.kabupaten,
+    [s.provinsi, s.kodePos].filter((x) => x && x !== '-').join(' '),
+  ].filter((x) => x && x !== '-');
+  const contactParts = [
+    `NPSN: ${s.npsn}`,
+    s.telepon && s.telepon !== '-' ? `Telp: ${s.telepon}` : '',
+    s.email && s.email !== '-' ? `Email: ${s.email}` : '',
+  ].filter(Boolean);
+
+  doc.text(addressParts.join(', '), pageWidth / 2, 27, { align: 'center' });
+  doc.text(contactParts.join('  |  '), pageWidth / 2, 31.5, { align: 'center' });
 
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.8);

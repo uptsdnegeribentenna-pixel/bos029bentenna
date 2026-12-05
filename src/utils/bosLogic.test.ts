@@ -206,3 +206,55 @@ test('createSpjPackageFromTransaction builds deterministic SPJ package with fing
     })
   );
 });
+
+test('extractArkasOrFallback accurately parses real ARKAS RAPBS and BKU Bulanan PDFs', async () => {
+  const fs = await import('node:fs');
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  const { extractArkasOrFallback } = await import('./arkasPdfExtractor');
+
+  async function readTokens(filePath: string) {
+    const bytes = new Uint8Array(fs.readFileSync(filePath));
+    const pdf = await getDocumentProxy(bytes);
+    const { text } = await extractText(pdf, { mergePages: true });
+    const pagesTokens = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const tokens = [];
+      for (const item of content.items as Array<{ str?: string; transform: number[] }>) {
+        const str = (item.str || '').trim();
+        if (!str) continue;
+        tokens.push({ x: Math.round(item.transform[4]), y: Math.round(item.transform[5]), str });
+      }
+      pagesTokens.push(tokens);
+    }
+    return { pagesTokens, flatText: text || '' };
+  }
+
+  const rapbsData = await readTokens('public/assets/aistudio/Januari_2026_060a4fcc.pdf');
+  const rapbsRes = extractArkasOrFallback(rapbsData.pagesTokens, rapbsData.flatText);
+  assert.equal(rapbsRes.documentType, 'rapbs');
+  assert.equal(rapbsRes.schoolPatch.npsn, '40307113');
+  assert.equal(rapbsRes.schoolPatch.namaSekolah, 'UPT SD NEGERI 029 BENTENNA');
+  assert.equal(rapbsRes.rapbsItems.length, 17);
+  assert.equal(
+    rapbsRes.rapbsItems.reduce((sum, item) => sum + item.jumlahPagu, 0),
+    7459650
+  );
+  assert.equal(rapbsRes.rapbsItems[0].tahap, 'Januari 2026');
+
+  const bkuData = await readTokens('public/assets/aistudio/KAS_UMU_MART_2026_613e228c.pdf');
+  const bkuRes = extractArkasOrFallback(bkuData.pagesTokens, bkuData.flatText, undefined, {
+    groupByNoBukti: true,
+  });
+  assert.equal(bkuRes.documentType, 'bku');
+  assert.equal(bkuRes.schoolPatch.npsn, '40307113');
+  assert.equal(
+    bkuRes.transactions.reduce((sum, tx) => sum + tx.jumlahBruto, 0),
+    32373450
+  );
+  const bpu01 = bkuRes.transactions.find((t) => t.noBukti === 'BPU01');
+  assert.ok(bpu01);
+  assert.equal(bpu01.items.length, 5);
+  assert.equal(bpu01.jumlahBruto, 1325000);
+});
