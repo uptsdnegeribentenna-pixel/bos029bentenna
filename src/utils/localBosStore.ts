@@ -11,7 +11,12 @@ import type {
   UserRole,
   VerificationNotification,
 } from '../types/bos';
-import { calculateBosTaxes, createSpjPackageFromTransaction } from './bosLogic';
+import {
+  applyTransactionUpdate,
+  calculateBosTaxes,
+  createSpjPackageFromTransaction,
+  type TransactionUpdateInput,
+} from './bosLogic';
 
 const STORAGE_KEY = 'sibosku_app_state_v1';
 
@@ -288,6 +293,42 @@ export function applyCreateTransactionToState(
     },
     spjPackage,
     notification,
+  };
+}
+
+export function applyUpdateTransactionToState(
+  state: BosAppState,
+  transactionId: string,
+  patch: TransactionUpdateInput
+): {
+  nextState: BosAppState;
+  transaction: BkuTransaction | null;
+  spjPackage: SpjDocumentPackage | null;
+} {
+  const txIdx = state.transactions.findIndex((t) => t.id === transactionId);
+  if (txIdx === -1) {
+    return { nextState: state, transaction: null, spjPackage: null };
+  }
+
+  const existingTx = state.transactions[txIdx];
+  const spjIdx = state.spjPackages.findIndex((s) => s.transactionId === transactionId);
+  const existingSpj = spjIdx !== -1 ? state.spjPackages[spjIdx] : undefined;
+
+  const { updatedTx, updatedSpj } = applyTransactionUpdate(existingTx, existingSpj, patch);
+  const transactions = state.transactions.map((t, idx) => (idx === txIdx ? updatedTx : t));
+  const spjPackages =
+    updatedSpj && spjIdx !== -1
+      ? state.spjPackages.map((s, idx) => (idx === spjIdx ? updatedSpj : s))
+      : state.spjPackages;
+
+  return {
+    nextState: {
+      ...state,
+      transactions,
+      spjPackages,
+    },
+    transaction: updatedTx,
+    spjPackage: updatedSpj || null,
   };
 }
 

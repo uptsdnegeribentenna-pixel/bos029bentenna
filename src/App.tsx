@@ -27,9 +27,11 @@ import {
   applySavePdfArchiveToState,
   applySaveSchoolToState,
   applySignSpjToState,
+  applyUpdateTransactionToState,
   loadLocalState,
   saveLocalState,
 } from './utils/localBosStore';
+import type { TransactionUpdateInput } from './utils/bosLogic';
 import type {
   BkuTransaction,
   BosAppState,
@@ -269,6 +271,29 @@ export default function App() {
     applyAppState(res.nextState);
     if (res.spjPackage) setSelectedSpjId(res.spjPackage.id);
     if (res.notification) showToast(res.notification);
+  };
+
+  const handleUpdateTransaction = async (
+    transactionId: string,
+    payload: TransactionUpdateInput
+  ) => {
+    if (serverAvailable) {
+      try {
+        const resp = await fetch(`/api/transactions/${transactionId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        await safeParseJsonResponse(resp);
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    const res = applyUpdateTransactionToState(stateRef.current, transactionId, payload);
+    applyAppState(res.nextState);
   };
 
   const handleGenerateSpj = async (transactionId: string) => {
@@ -667,6 +692,7 @@ export default function App() {
                       spjPackages={spjPackages}
                       rapbs={rapbs}
                       onCreateTransaction={handleCreateTransaction}
+                      onUpdateTransaction={handleUpdateTransaction}
                       onGenerateSpj={handleGenerateSpj}
                       onGenerateAllSpj={handleGenerateAllSpj}
                       onOpenSpjDocument={(spjId) => navigateTo('documents', spjId)}

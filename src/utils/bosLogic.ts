@@ -388,6 +388,142 @@ export function createSpjPackageFromTransaction(
   };
 }
 
+export interface TransactionUpdateInput {
+  tanggal?: string;
+  noBukti?: string;
+  kodeKegiatan?: string;
+  kodeRekening?: string;
+  uraian?: string;
+  penerima?: string;
+  alamatPenerima?: string;
+  npwpPenerima?: string;
+  jumlahBruto?: number;
+  jenisBelanja?: JenisBelanja;
+}
+
+export function applyTransactionUpdate(
+  existingTx: BkuTransaction,
+  existingSpj: SpjDocumentPackage | undefined,
+  patch: TransactionUpdateInput
+): { updatedTx: BkuTransaction; updatedSpj?: SpjDocumentPackage } {
+  const tanggal = patch.tanggal?.trim() || existingTx.tanggal;
+  const noBukti = patch.noBukti?.trim() || existingTx.noBukti;
+  const kodeKegiatan = patch.kodeKegiatan?.trim() || existingTx.kodeKegiatan;
+  const kodeRekening = patch.kodeRekening?.trim() || existingTx.kodeRekening;
+  const uraian = patch.uraian?.trim() || existingTx.uraian;
+  const penerima = patch.penerima?.trim() || existingTx.penerima;
+  const alamatPenerima = patch.alamatPenerima?.trim() || existingTx.alamatPenerima;
+  const npwpPenerima = patch.npwpPenerima?.trim() || existingTx.npwpPenerima || '-';
+  const jenisBelanja = patch.jenisBelanja || existingTx.jenisBelanja;
+  const bruto =
+    patch.jumlahBruto !== undefined && Number.isFinite(Number(patch.jumlahBruto))
+      ? Math.max(0, Math.round(Number(patch.jumlahBruto)))
+      : existingTx.jumlahBruto;
+
+  const hasNpwp = Boolean(npwpPenerima && npwpPenerima !== '-');
+  const tax = calculateBosTaxes(bruto, jenisBelanja, hasNpwp, true);
+
+  let items: SpjLineItem[];
+  if (existingTx.items && existingTx.items.length > 1 && bruto === existingTx.jumlahBruto) {
+    items = existingTx.items;
+  } else if (existingTx.items && existingTx.items.length === 1) {
+    const first = existingTx.items[0];
+    if (bruto === existingTx.jumlahBruto) {
+      items = [{ ...first, namaBarang: uraian }];
+    } else {
+      items = [
+        {
+          ...first,
+          namaBarang: uraian,
+          volume: 1,
+          satuan: first.satuan || 'Paket',
+          hargaSatuan: bruto,
+          jumlah: bruto,
+        },
+      ];
+    }
+  } else {
+    items = [
+      {
+        namaBarang: uraian,
+        spesifikasi: 'Sesuai transaksi BKU terbarui',
+        volume: 1,
+        satuan: 'Paket',
+        hargaSatuan: bruto,
+        jumlah: bruto,
+      },
+    ];
+  }
+
+  const updatedTx: BkuTransaction = {
+    ...existingTx,
+    tanggal,
+    noBukti,
+    kodeKegiatan,
+    kodeRekening,
+    uraian,
+    penerima,
+    alamatPenerima,
+    npwpPenerima,
+    jenisBelanja,
+    jumlahBruto: bruto,
+    ppn: tax.ppn,
+    pph21: tax.pph21,
+    pph22: tax.pph22,
+    pph23: tax.pph23,
+    jumlahNetto: tax.netto,
+    items,
+  };
+
+  if (!existingSpj) {
+    return { updatedTx };
+  }
+
+  const seqMatch = /\/(\d+)\//.exec(existingSpj.nomorNotaPesanan);
+  const seq = seqMatch ? Number(seqMatch[1]) : 1;
+  const nums = generateDocumentNumbers(noBukti, tanggal, seq);
+  const nowIso = new Date().toISOString();
+
+  const documentHash = computeDocumentFingerprint({
+    id: existingSpj.id,
+    nomorNotaPesanan: existingSpj.nomorNotaPesanan,
+    nomorBast: existingSpj.nomorBast,
+    nomorKuitansi: nums.nomorKuitansi,
+    jumlahBruto: bruto,
+    penerima,
+    tanggalKuitansi: tanggal,
+  });
+
+  const updatedSpj: SpjDocumentPackage = {
+    ...existingSpj,
+    noBuktiBku: noBukti,
+    nomorKuitansi: nums.nomorKuitansi,
+    tanggalNotaPesanan: shiftIsoDate(tanggal, -3),
+    tanggalBast: shiftIsoDate(tanggal, -1),
+    tanggalKuitansi: tanggal,
+    batasPengiriman: shiftIsoDate(tanggal, -1),
+    penerima,
+    alamatPenerima,
+    npwpPenerima,
+    kodeKegiatan,
+    kodeRekening,
+    uraianKegiatan: uraian,
+    jenisBelanja,
+    items,
+    jumlahBruto: bruto,
+    ppn: tax.ppn,
+    pph21: tax.pph21,
+    pph22: tax.pph22,
+    pph23: tax.pph23,
+    jumlahNetto: tax.netto,
+    terbilang: terbilang(bruto),
+    updatedAt: nowIso,
+    documentHash,
+  };
+
+  return { updatedTx, updatedSpj };
+}
+
 function parseIndonesianCurrency(raw: string): number {
   const cleaned = raw
     .replace(/Rp\.?/gi, '')

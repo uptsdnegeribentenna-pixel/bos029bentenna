@@ -477,3 +477,35 @@ test('localBosStore commits imports, signs SPJ, and syncs Kop Surat logos cleanl
   assert.equal(withLogos.spjPackages[0].sekolah.logoKiri, 'data:image/png;base64,LEFT');
   assert.equal(withLogos.spjPackages[0].sekolah.logoKanan, 'data:image/png;base64,RIGHT');
 });
+
+test('applyUpdateTransactionToState recalculates taxes and syncs linked SPJ Kuitansi/BAST/Nota Pesanan', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    noBukti: 'BPU99',
+    tanggal: '2026-04-10',
+    uraian: 'Pengadaan Printer LaserJet Sekolah',
+    penerima: 'CV Mitra Solusi Digital',
+    npwpPenerima: '01.999.888.7-011.000',
+    jumlahBruto: 3330000,
+    jenisBelanja: 'barang',
+  });
+
+  assert.ok(updated.transaction);
+  assert.equal(updated.transaction.noBukti, 'BPU99');
+  assert.equal(updated.transaction.penerima, 'CV Mitra Solusi Digital');
+  assert.equal(updated.transaction.ppn, 330000);
+  assert.equal(updated.transaction.pph22, 45000);
+  assert.equal(updated.transaction.jumlahNetto, 2955000);
+
+  assert.ok(updated.spjPackage);
+  assert.equal(updated.spjPackage.noBuktiBku, 'BPU99');
+  assert.equal(updated.spjPackage.nomorKuitansi, 'BPU99/BOS/IV/2026');
+  assert.equal(updated.spjPackage.tanggalKuitansi, '2026-04-10');
+  assert.equal(updated.spjPackage.uraianKegiatan, 'Pengadaan Printer LaserJet Sekolah');
+  assert.equal(updated.spjPackage.penerima, 'CV Mitra Solusi Digital');
+  assert.equal(updated.spjPackage.terbilang, 'Tiga Juta Tiga Ratus Tiga Puluh Ribu Rupiah');
+});

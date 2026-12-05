@@ -22,8 +22,10 @@ import type {
   VerificationNotification,
 } from './src/types/bos';
 import {
+  applyTransactionUpdate,
   calculateBosTaxes,
   createSpjPackageFromTransaction,
+  type TransactionUpdateInput,
 } from './src/utils/bosLogic';
 import {
   extractArkasOrFallback,
@@ -266,6 +268,43 @@ async function startServer() {
     }
 
     res.status(201).json({ transaction: tx, spjPackage: createdSpj });
+  });
+
+  app.put('/api/transactions/:id', (req, res) => {
+    const { id } = req.params;
+    const txIdx = state.transactions.findIndex((t) => t.id === id);
+    if (txIdx === -1) {
+      res.status(404).json({ error: 'Transaksi BKU tidak ditemukan.' });
+      return;
+    }
+
+    const body = req.body as TransactionUpdateInput;
+    if (
+      (body.uraian !== undefined && !body.uraian.trim()) ||
+      (body.penerima !== undefined && !body.penerima.trim()) ||
+      (body.jumlahBruto !== undefined && Number(body.jumlahBruto) <= 0)
+    ) {
+      res.status(400).json({ error: 'Uraian, penerima, dan nominal bruto wajib diisi.' });
+      return;
+    }
+
+    const existingTx = state.transactions[txIdx];
+    const spjIdx = state.spjPackages.findIndex((s) => s.transactionId === id);
+    const existingSpj = spjIdx !== -1 ? state.spjPackages[spjIdx] : undefined;
+
+    const { updatedTx, updatedSpj } = applyTransactionUpdate(existingTx, existingSpj, body);
+    state.transactions = state.transactions.map((t, idx) => (idx === txIdx ? updatedTx : t));
+    if (updatedSpj && spjIdx !== -1) {
+      state.spjPackages = state.spjPackages.map((s, idx) => (idx === spjIdx ? updatedSpj : s));
+    }
+
+    saveState(state);
+    broadcastEvent('state:sync', {
+      transactions: state.transactions,
+      spjPackages: state.spjPackages,
+    });
+
+    res.json({ transaction: updatedTx, spjPackage: updatedSpj });
   });
 
   app.post('/api/spj/generate', (req, res) => {
