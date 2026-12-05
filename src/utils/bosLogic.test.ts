@@ -1,0 +1,208 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  calculateBosTaxes,
+  computeDocumentFingerprint,
+  createSpjPackageFromTransaction,
+  formatRupiah,
+  formatTanggalIndonesia,
+  generateDocumentNumbers,
+  matchBkuWithRapbs,
+  parseBkuAndRapbsText,
+  terbilang,
+} from './bosLogic';
+import type { BkuTransaction, RapbsItem, SchoolProfile } from '../types/bos';
+
+const mockSchool: SchoolProfile = {
+  namaSekolah: 'SDN 01 Harapan Nusantara',
+  npsn: '20109988',
+  jenjang: 'SD',
+  statusSekolah: 'Negeri',
+  alamat: 'Jl. Merdeka Pendidikan No. 14',
+  kecamatan: 'Kebayoran Baru',
+  kabupaten: 'Jakarta Selatan',
+  provinsi: 'DKI Jakarta',
+  kodePos: '12160',
+  telepon: '(021) 7201122',
+  email: 'sdn01harapan@sekolah.sch.id',
+  kopDinas: 'DINAS PENDIDIKAN PROVINSI DKI JAKARTA',
+  tahunAnggaran: '2026',
+  tahapBos: 'Tahap 1 (Jan–Jun)',
+  paguTotalBos: 180000000,
+  namaKepalaSekolah: 'Drs. H. Ahmad Fauzi, M.Pd.',
+  nipKepalaSekolah: '197104121998031004',
+  namaBendahara: 'Siti Rahmawati, S.Pd.',
+  nipBendahara: '198608172010012018',
+  namaPengurusBarang: 'Budi Santoso, S.Kom.',
+  nipPengurusBarang: '199002142019031009',
+};
+
+test('terbilang converts Indonesian numbers accurately', () => {
+  assert.equal(terbilang(0), 'Nol Rupiah');
+  assert.equal(terbilang(11), 'Sebelas Rupiah');
+  assert.equal(terbilang(1000), 'Seribu Rupiah');
+  assert.equal(terbilang(1250000), 'Satu Juta Dua Ratus Lima Puluh Ribu Rupiah');
+  assert.equal(terbilang(15750500), 'Lima Belas Juta Tujuh Ratus Lima Puluh Ribu Lima Ratus Rupiah');
+});
+
+test('formatTanggalIndonesia formats ISO dates cleanly', () => {
+  assert.equal(formatTanggalIndonesia('2026-03-14'), '14 Maret 2026');
+  assert.equal(formatRupiah(2500000), 'Rp\u00a02.500.000');
+});
+
+test('calculateBosTaxes applies PPN 11% and PPh 22 for goods above 2 million', () => {
+  const smallGoods = calculateBosTaxes(1500000, 'barang', true, true);
+  assert.equal(smallGoods.ppn, 0);
+  assert.equal(smallGoods.pph22, 0);
+  assert.equal(smallGoods.netto, 1500000);
+
+  const largeGoods = calculateBosTaxes(3330000, 'barang', true, true);
+  assert.equal(largeGoods.ppn, 330000);
+  assert.equal(largeGoods.pph22, 45000);
+  assert.equal(largeGoods.netto, 2955000);
+
+  const serviceTx = calculateBosTaxes(2000000, 'jasa', true, true);
+  assert.equal(serviceTx.pph23, 40000);
+  assert.equal(serviceTx.netto, 1960000);
+});
+
+test('generateDocumentNumbers creates consistent Nota Pesanan, BAST, and Kuitansi numbers', () => {
+  const nums = generateDocumentNumbers('BKU-004', '2026-03-20', 4);
+  assert.equal(nums.nomorNotaPesanan, 'NP/004/BOS/III/2026');
+  assert.equal(nums.nomorBast, 'BAST/004/BOS/III/2026');
+  assert.equal(nums.nomorKuitansi, 'BKU-004/BOS/III/2026');
+});
+
+test('matchBkuWithRapbs calculates realization, remaining budget, and over-budget flag', () => {
+  const rapbs: RapbsItem[] = [
+    {
+      id: 'r1',
+      kodeKegiatan: '03.03.01',
+      namaKegiatan: 'Pengadaan ATK Pembelajaran',
+      kodeRekening: '5.1.02.01.0001',
+      uraian: 'Belanja Alat Tulis Kantor',
+      volume: 1,
+      satuan: 'Paket',
+      hargaSatuan: 5000000,
+      jumlahPagu: 5000000,
+      sumberDana: 'BOS Reguler',
+      tahap: 'Tahap 1',
+    },
+  ];
+  const txs: BkuTransaction[] = [
+    {
+      id: 't1',
+      tanggal: '2026-02-10',
+      noBukti: 'BKU-001',
+      kodeKegiatan: '03.03.01',
+      kodeRekening: '5.1.02.01.0001',
+      uraian: 'Pembelian Kertas & Spidol',
+      penerima: 'Toko Jaya Abadi',
+      alamatPenerima: 'Jl. Melati No. 1',
+      npwpPenerima: '01.111.222.3-444.000',
+      jumlahBruto: 2500000,
+      ppn: 0,
+      pph21: 0,
+      pph22: 0,
+      pph23: 0,
+      jumlahNetto: 2500000,
+      jenisBelanja: 'barang',
+      items: [],
+      source: 'seed',
+    },
+  ];
+
+  const summary = matchBkuWithRapbs(txs, rapbs);
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0].realisasi, 2500000);
+  assert.equal(summary[0].sisaPagu, 2500000);
+  assert.equal(summary[0].persenSerapan, 50);
+  assert.equal(summary[0].melebihiPagu, false);
+});
+
+test('parseBkuAndRapbsText extracts structured BKU and RAPBS lines cleanly', () => {
+  const bkuSample = `
+BUKU KAS UMUM BOS REGULER
+14-02-2026 | BKU-010 | 03.03.01 | 5.1.02.01.0001 | Pengadaan Kertas HVS F4 & Tinta Printer | CV Pustaka Mandiri | Rp 2.775.000
+18-02-2026 | BKU-011 | 05.08.02 | 5.1.02.03.0002 | Servis AC Ruang Guru | CV Sejuk Teknik | Rp 1.500.000
+  `;
+  const parsedBku = parseBkuAndRapbsText(bkuSample, 'bku');
+  assert.equal(parsedBku.transactions.length, 2);
+  assert.equal(parsedBku.transactions[0].noBukti, 'BKU-010');
+  assert.equal(parsedBku.transactions[0].jumlahBruto, 2775000);
+  assert.equal(parsedBku.transactions[1].jenisBelanja, 'jasa');
+
+  const rapbsSample = `
+RAPBS BOS REGULER TAHUN 2026
+03.03.01 | 5.1.02.01.0001 | Kegiatan Penilaian Siswa | Belanja ATK & Cetak Soal | Rp 12.000.000
+  `;
+  const parsedRapbs = parseBkuAndRapbsText(rapbsSample, 'rapbs');
+  assert.equal(parsedRapbs.rapbsItems.length, 1);
+  assert.equal(parsedRapbs.rapbsItems[0].jumlahPagu, 12000000);
+});
+
+test('parseBkuAndRapbsText rejoins wrapped PDF lines and ignores kode rekening digits', () => {
+  const wrappedBku = `
+BUKU KAS UMUM (BKU) DANA BOS REGULER
+15-03-2026 | BKU-005 | 03.03.01 | 5.1.02.01.0001 | Belanja Spidol Papan Tulis & Penghapus Kelas | Toko ATK
+Cerdas | Rp 1.450.000
+18-03-2026 | BKU-006 | 06.07.01 | 5.1.02.02.0005 | Langganan Internet Fiber | PT Telkom Edukasi | Rp 1.250.000
+  `;
+  const parsed = parseBkuAndRapbsText(wrappedBku, 'bku');
+  assert.equal(parsed.transactions.length, 2);
+  assert.equal(parsed.transactions[0].penerima, 'Toko ATK Cerdas');
+  assert.equal(parsed.transactions[0].jumlahBruto, 1450000);
+  assert.equal(parsed.transactions[1].jumlahBruto, 1250000);
+});
+
+test('createSpjPackageFromTransaction builds deterministic SPJ package with fingerprint', () => {
+  const tx: BkuTransaction = {
+    id: 't99',
+    tanggal: '2026-03-10',
+    noBukti: 'BKU-009',
+    kodeKegiatan: '03.03.01',
+    kodeRekening: '5.1.02.01.0001',
+    uraian: 'Pengadaan Paket Buku Perpustakaan',
+    penerima: 'PT Penerbit Pelita',
+    alamatPenerima: 'Jl. Ilmu No. 88',
+    npwpPenerima: '02.345.678.9-012.000',
+    jumlahBruto: 4440000,
+    ppn: 440000,
+    pph21: 0,
+    pph22: 60000,
+    pph23: 0,
+    jumlahNetto: 3940000,
+    jenisBelanja: 'barang',
+    items: [
+      {
+        namaBarang: 'Buku Referensi IPA SD',
+        spesifikasi: 'Kurikulum Merdeka, Full Color',
+        volume: 60,
+        satuan: 'Eks',
+        hargaSatuan: 74000,
+        jumlah: 4440000,
+      },
+    ],
+    source: 'seed',
+  };
+
+  const pkg = createSpjPackageFromTransaction(tx, mockSchool, 9);
+  assert.equal(pkg.nomorNotaPesanan, 'NP/009/BOS/III/2026');
+  assert.equal(pkg.tanggalNotaPesanan, '2026-03-07');
+  assert.equal(pkg.tanggalBast, '2026-03-09');
+  assert.equal(pkg.tanggalKuitansi, '2026-03-10');
+  assert.equal(pkg.terbilang, 'Empat Juta Empat Ratus Empat Puluh Ribu Rupiah');
+  assert.ok(pkg.documentHash.startsWith('TTE-'));
+  assert.equal(
+    pkg.documentHash,
+    computeDocumentFingerprint({
+      id: pkg.id,
+      nomorNotaPesanan: pkg.nomorNotaPesanan,
+      nomorBast: pkg.nomorBast,
+      nomorKuitansi: pkg.nomorKuitansi,
+      jumlahBruto: pkg.jumlahBruto,
+      penerima: pkg.penerima,
+      tanggalKuitansi: pkg.tanggalKuitansi,
+    })
+  );
+});

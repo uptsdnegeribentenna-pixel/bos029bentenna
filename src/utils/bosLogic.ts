@@ -1,0 +1,672 @@
+import type {
+  BkuTransaction,
+  JenisBelanja,
+  RapbsItem,
+  RapbsMatchSummary,
+  SchoolProfile,
+  SpjDocumentPackage,
+  SpjLineItem,
+} from '../types/bos';
+
+const SATUAN_WORDS = [
+  '',
+  'Satu',
+  'Dua',
+  'Tiga',
+  'Empat',
+  'Lima',
+  'Enam',
+  'Tujuh',
+  'Delapan',
+  'Sembilan',
+  'Sepuluh',
+  'Sebelas',
+];
+
+function terbilangRaw(n: number): string {
+  const num = Math.floor(Math.abs(n));
+  if (num === 0) return '';
+  if (num < 12) return SATUAN_WORDS[num];
+  if (num < 20) return `${terbilangRaw(num - 10)} Belas`;
+  if (num < 100) {
+    const puluh = Math.floor(num / 10);
+    const sisa = num % 10;
+    return `${terbilangRaw(puluh)} Puluh${sisa ? ' ' + terbilangRaw(sisa) : ''}`;
+  }
+  if (num < 200) {
+    const sisa = num - 100;
+    return `Seratus${sisa ? ' ' + terbilangRaw(sisa) : ''}`;
+  }
+  if (num < 1000) {
+    const ratus = Math.floor(num / 100);
+    const sisa = num % 100;
+    return `${terbilangRaw(ratus)} Ratus${sisa ? ' ' + terbilangRaw(sisa) : ''}`;
+  }
+  if (num < 2000) {
+    const sisa = num - 1000;
+    return `Seribu${sisa ? ' ' + terbilangRaw(sisa) : ''}`;
+  }
+  if (num < 1_000_000) {
+    const ribu = Math.floor(num / 1000);
+    const sisa = num % 1000;
+    return `${terbilangRaw(ribu)} Ribu${sisa ? ' ' + terbilangRaw(sisa) : ''}`;
+  }
+  if (num < 1_000_000_000) {
+    const juta = Math.floor(num / 1_000_000);
+    const sisa = num % 1_000_000;
+    return `${terbilangRaw(juta)} Juta${sisa ? ' ' + terbilangRaw(sisa) : ''}`;
+  }
+  if (num < 1_000_000_000_000) {
+    const milyar = Math.floor(num / 1_000_000_000);
+    const sisa = num % 1_000_000_000;
+    return `${terbilangRaw(milyar)} Miliar${sisa ? ' ' + terbilangRaw(sisa) : ''}`;
+  }
+  const triliun = Math.floor(num / 1_000_000_000_000);
+  const sisa = num % 1_000_000_000_000;
+  return `${terbilangRaw(triliun)} Triliun${sisa ? ' ' + terbilangRaw(sisa) : ''}`;
+}
+
+export function terbilang(angka: number): string {
+  const rounded = Math.round(angka);
+  if (!Number.isFinite(rounded) || rounded === 0) {
+    return 'Nol Rupiah';
+  }
+  const prefix = rounded < 0 ? 'Minus ' : '';
+  return `${prefix}${terbilangRaw(rounded).trim()} Rupiah`;
+}
+
+export function formatRupiah(angka: number): string {
+  const safe = Number.isFinite(angka) ? Math.round(angka) : 0;
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(safe);
+}
+
+const BULAN_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+const HARI_ID = [
+  'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+];
+
+const ROMAN_MONTHS = [
+  'I',
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'XI',
+  'XII',
+];
+
+export function parseIsoDateParts(isoDate: string): { year: number; month: number; day: number } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate.trim());
+  if (!match) {
+    const now = new Date();
+    return {
+      year: now.getUTCFullYear(),
+      month: now.getUTCMonth() + 1,
+      day: now.getUTCDate(),
+    };
+  }
+  return {
+    year: Number(match[1]),
+    month: Number(match[2]),
+    day: Number(match[3]),
+  };
+}
+
+export function formatTanggalIndonesia(isoDate: string): string {
+  const { year, month, day } = parseIsoDateParts(isoDate);
+  const monthName = BULAN_ID[Math.max(0, Math.min(11, month - 1))];
+  return `${day} ${monthName} ${year}`;
+}
+
+export function hariIndonesia(isoDate: string): string {
+  const { year, month, day } = parseIsoDateParts(isoDate);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return HARI_ID[dt.getUTCDay()];
+}
+
+export function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const { year, month, day } = parseIsoDateParts(isoDate);
+  const dt = new Date(Date.UTC(year, month - 1, day + deltaDays));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function calculateBosTaxes(
+  bruto: number,
+  jenisBelanja: JenisBelanja,
+  hasNpwp: boolean,
+  isPkp = true
+): { ppn: number; pph21: number; pph22: number; pph23: number; netto: number } {
+  const safeBruto = Math.max(0, Math.round(bruto));
+  let ppn = 0;
+  let pph21 = 0;
+  let pph22 = 0;
+  let pph23 = 0;
+
+  if (jenisBelanja === 'barang' || jenisBelanja === 'modal') {
+    if (safeBruto > 2_000_000 && isPkp) {
+      // PPN 11% dari DPP (100/111 * Bruto)
+      const dpp = Math.round((safeBruto * 100) / 111);
+      ppn = Math.round(dpp * 0.11);
+      // PPh Pasal 22 sebesar 1.5% (ber-NPWP) atau 3% (non-NPWP)
+      pph22 = Math.round(dpp * (hasNpwp ? 0.015 : 0.03));
+    }
+  } else if (jenisBelanja === 'jasa') {
+    // PPh Pasal 23 jasa 2% (ber-NPWP) atau 4% (non-NPWP)
+    pph23 = Math.round(safeBruto * (hasNpwp ? 0.02 : 0.04));
+  }
+
+  const netto = Math.max(0, safeBruto - ppn - pph21 - pph22 - pph23);
+  return { ppn, pph21, pph22, pph23, netto };
+}
+
+export function generateDocumentNumbers(
+  noBukti: string,
+  tanggal: string,
+  seq: number
+): {
+  nomorNotaPesanan: string;
+  nomorBast: string;
+  nomorKuitansi: string;
+} {
+  const { year, month } = parseIsoDateParts(tanggal);
+  const roman = ROMAN_MONTHS[Math.max(0, Math.min(11, month - 1))];
+  const paddedSeq = String(Math.max(1, seq)).padStart(3, '0');
+  const cleanBukti = noBukti.trim();
+
+  return {
+    nomorNotaPesanan: `NP/${paddedSeq}/BOS/${roman}/${year}`,
+    nomorBast: `BAST/${paddedSeq}/BOS/${roman}/${year}`,
+    nomorKuitansi: cleanBukti
+      ? `${cleanBukti}/BOS/${roman}/${year}`
+      : `KWT/${paddedSeq}/BOS/${roman}/${year}`,
+  };
+}
+
+export function computeDocumentFingerprint(input: {
+  id: string;
+  nomorNotaPesanan: string;
+  nomorBast: string;
+  nomorKuitansi: string;
+  jumlahBruto: number;
+  penerima: string;
+  tanggalKuitansi: string;
+}): string {
+  const serialized = [
+    input.id,
+    input.nomorNotaPesanan,
+    input.nomorBast,
+    input.nomorKuitansi,
+    String(input.jumlahBruto),
+    input.penerima,
+    input.tanggalKuitansi,
+  ].join('|');
+
+  let h1 = 0x811c9dc5;
+  let h2 = 0xdeadbeef;
+  for (let i = 0; i < serialized.length; i++) {
+    const ch = serialized.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 = Math.imul(h2 ^ ch, 0x85ebca6b);
+  }
+  const part1 = (h1 >>> 0).toString(16).padStart(8, '0').toUpperCase();
+  const part2 = (h2 >>> 0).toString(16).padStart(8, '0').toUpperCase();
+  return `TTE-${part1}-${part2}`;
+}
+
+export function matchBkuWithRapbs(
+  transactions: BkuTransaction[],
+  rapbs: RapbsItem[]
+): RapbsMatchSummary[] {
+  return rapbs.map((item) => {
+    const matched = transactions.filter(
+      (tx) =>
+        tx.kodeRekening === item.kodeRekening &&
+        (!tx.kodeKegiatan || !item.kodeKegiatan || tx.kodeKegiatan === item.kodeKegiatan)
+    );
+    const fallbackMatched =
+      matched.length > 0
+        ? matched
+        : transactions.filter((tx) => tx.kodeRekening === item.kodeRekening);
+
+    const realisasi = fallbackMatched.reduce((sum, tx) => sum + tx.jumlahBruto, 0);
+    const sisaPagu = item.jumlahPagu - realisasi;
+    const persenSerapan =
+      item.jumlahPagu > 0 ? Math.round((realisasi / item.jumlahPagu) * 1000) / 10 : 0;
+
+    return {
+      rapbsItem: item,
+      realisasi,
+      sisaPagu,
+      persenSerapan,
+      melebihiPagu: realisasi > item.jumlahPagu,
+      transactionCount: fallbackMatched.length,
+    };
+  });
+}
+
+export function createSpjPackageFromTransaction(
+  tx: BkuTransaction,
+  school: SchoolProfile,
+  seq: number
+): SpjDocumentPackage {
+  const nums = generateDocumentNumbers(tx.noBukti, tx.tanggal, seq);
+  const tanggalNotaPesanan = shiftIsoDate(tx.tanggal, -3);
+  const tanggalBast = shiftIsoDate(tx.tanggal, -1);
+  const batasPengiriman = shiftIsoDate(tx.tanggal, -1);
+  const nowIso = new Date().toISOString();
+  const id = tx.spjId || `spj-${tx.id}`;
+
+  const items: SpjLineItem[] =
+    tx.items && tx.items.length > 0
+      ? tx.items
+      : [
+          {
+            namaBarang: tx.uraian,
+            spesifikasi: 'Sesuai standar kebutuhan operasional sekolah',
+            volume: 1,
+            satuan: 'Paket',
+            hargaSatuan: tx.jumlahBruto,
+            jumlah: tx.jumlahBruto,
+          },
+        ];
+
+  const documentHash = computeDocumentFingerprint({
+    id,
+    nomorNotaPesanan: nums.nomorNotaPesanan,
+    nomorBast: nums.nomorBast,
+    nomorKuitansi: nums.nomorKuitansi,
+    jumlahBruto: tx.jumlahBruto,
+    penerima: tx.penerima,
+    tanggalKuitansi: tx.tanggal,
+  });
+
+  return {
+    id,
+    transactionId: tx.id,
+    noBuktiBku: tx.noBukti,
+    nomorNotaPesanan: nums.nomorNotaPesanan,
+    nomorBast: nums.nomorBast,
+    nomorKuitansi: nums.nomorKuitansi,
+    tanggalNotaPesanan,
+    tanggalBast,
+    tanggalKuitansi: tx.tanggal,
+    batasPengiriman,
+    sekolah: { ...school },
+    penerima: tx.penerima,
+    alamatPenerima: tx.alamatPenerima || 'Jl. Raya Pendidikan No. 10',
+    npwpPenerima: tx.npwpPenerima || '-',
+    kodeKegiatan: tx.kodeKegiatan,
+    kodeRekening: tx.kodeRekening,
+    uraianKegiatan: tx.uraian,
+    jenisBelanja: tx.jenisBelanja,
+    items,
+    jumlahBruto: tx.jumlahBruto,
+    ppn: tx.ppn,
+    pph21: tx.pph21,
+    pph22: tx.pph22,
+    pph23: tx.pph23,
+    jumlahNetto: tx.jumlahNetto,
+    terbilang: terbilang(tx.jumlahBruto),
+    status: 'draft',
+    signatures: {},
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    documentHash,
+  };
+}
+
+function parseIndonesianCurrency(raw: string): number {
+  const cleaned = raw
+    .replace(/Rp\.?/gi, '')
+    .replace(/\s+/g, '')
+    .replace(/,-$/, '');
+  // Handle Indonesian formatting like 1.500.000,00 or 1.500.000
+  const withoutDecimals = cleaned.replace(/,\d{1,2}$/, '');
+  const digitsOnly = withoutDecimals.replace(/\./g, '').replace(/[^\d]/g, '');
+  const val = Number(digitsOnly);
+  return Number.isFinite(val) ? val : 0;
+}
+
+function normalizeDateToken(token: string): string | null {
+  const dmy = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(token.trim());
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+  }
+  const ymd = /^(\d{4})[-/](\d{2})[-/](\d{2})$/.exec(token.trim());
+  if (ymd) {
+    return `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+  }
+  return null;
+}
+
+export interface ParsedBosPdfResult {
+  documentType: 'bku' | 'rapbs';
+  transactions: BkuTransaction[];
+  rapbsItems: RapbsItem[];
+  warnings: string[];
+}
+
+export function parseBkuAndRapbsText(
+  rawText: string,
+  docTypeHint?: 'bku' | 'rapbs'
+): ParsedBosPdfResult {
+  const rawLines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  // Rejoin wrapped PDF lines where a continuation line lacks a leading date/kode
+  const lines: string[] = [];
+  for (const rawLine of rawLines) {
+    const startsNewRecord =
+      /^(\d{2}[-/]\d{2}[-/]\d{4}|\d{4}[-/]\d{2}[-/]\d{2}|\d{2}\.\d{2}\.\d{2}|5\.\d\.\d{2})/.test(
+        rawLine
+      );
+    const prev = lines[lines.length - 1];
+    const prevLacksAmount =
+      prev && !/(?:Rp\.?\s*)?\d{1,3}(?:\.\d{3})+(?:,\d{2})?$/.test(prev);
+    const isHeader = /^(NO|TANGGAL|KODE|URAIAN|BUKU KAS|RAPBS|RKAS|SDN|SMP|SMA)/i.test(rawLine);
+
+    if (!startsNewRecord && !isHeader && prev && prevLacksAmount) {
+      lines[lines.length - 1] = `${prev} ${rawLine}`.replace(/\s+/g, ' ');
+    } else {
+      lines.push(rawLine);
+    }
+  }
+
+  const upperText = rawText.toUpperCase();
+  const inferredType: 'bku' | 'rapbs' =
+    docTypeHint ||
+    (upperText.includes('RAPBS') || upperText.includes('RKAS') || upperText.includes('PAGU')
+      ? 'rapbs'
+      : 'bku');
+
+  const transactions: BkuTransaction[] = [];
+  const rapbsItems: RapbsItem[] = [];
+  const warnings: string[] = [];
+
+  let bkuSeq = 1;
+  let rapbsSeq = 1;
+
+  for (const line of lines) {
+    // Skip obvious header lines
+    if (
+      /^(NO|TANGGAL|KODE|URAIAN|BUKU KAS|RAPBS|RKAS|JUMLAH|TOTAL|SALDO)/i.test(line) &&
+      !/\d{2}[-/]\d{2}[-/]\d{4}/.test(line) &&
+      !/5\.\d\.\d{2}/.test(line)
+    ) {
+      continue;
+    }
+
+    // Check pipe / semicolon / tab separated or space structured lines
+    const hasDelimiter = line.includes('|') || line.includes(';') || line.includes('\t');
+    if (hasDelimiter) {
+      const cols = line.split(/[|;\t]/).map((c) => c.trim());
+      if (inferredType === 'bku' && cols.length >= 5) {
+        const maybeDate = normalizeDateToken(cols[0]) || normalizeDateToken(cols[1]);
+        const kodeRek = cols.find((c) => /^5\.\d/.test(c)) || '5.1.02.01.0001';
+        const kodeKeg = cols.find((c) => /^\d{2}\.\d{2}\.\d{2}/.test(c)) || '03.03.01';
+        const isCurrencyCol = (c: string) =>
+          c !== kodeRek &&
+          c !== kodeKeg &&
+          !/^\d{2}\.\d{2}\.\d{2}/.test(c) &&
+          !/^5\.\d\./.test(c) &&
+          /^(Rp\.?\s*)?\d{1,3}(\.\d{3})*(,\d{2})?$/i.test(c);
+        const amounts = cols
+          .map((c) => (isCurrencyCol(c) ? parseIndonesianCurrency(c) : 0))
+          .filter((n) => n >= 1000);
+        const amount = amounts[amounts.length - 1] || 0;
+
+        if (maybeDate && amount > 0) {
+          const noBukti =
+            cols.find((c) => /(BKU|KWT|BP|BNU|SP|00\d)/i.test(c) && c !== maybeDate) ||
+            `BKU-${String(bkuSeq).padStart(3, '0')}`;
+          const textCols = cols.filter(
+            (c) =>
+              c !== maybeDate &&
+              !normalizeDateToken(c) &&
+              c !== noBukti &&
+              c !== kodeRek &&
+              c !== kodeKeg &&
+              !isCurrencyCol(c) &&
+              c.length > 2
+          );
+          const uraian = textCols[0] || 'Belanja Operasional Sekolah';
+          const penerima = textCols[1] || 'CV Mitra Pendidikan Nusantara';
+          const jenisBelanja: JenisBelanja = /jasa|servis|honor|langganan/i.test(uraian)
+            ? 'jasa'
+            : kodeRek.startsWith('5.2')
+              ? 'modal'
+              : 'barang';
+          const tax = calculateBosTaxes(amount, jenisBelanja, true, true);
+
+          transactions.push({
+            id: `imp-bku-${Date.now()}-${bkuSeq}`,
+            tanggal: maybeDate,
+            noBukti,
+            kodeKegiatan: kodeKeg,
+            kodeRekening: kodeRek,
+            uraian,
+            penerima,
+            alamatPenerima: 'Alamat Mitra Terdaftar',
+            npwpPenerima: '01.234.567.8-001.000',
+            jumlahBruto: amount,
+            ppn: tax.ppn,
+            pph21: tax.pph21,
+            pph22: tax.pph22,
+            pph23: tax.pph23,
+            jumlahNetto: tax.netto,
+            jenisBelanja,
+            items: [
+              {
+                namaBarang: uraian,
+                spesifikasi: 'Sesuai bukti transaksi BKU',
+                volume: 1,
+                satuan: 'Paket',
+                hargaSatuan: amount,
+                jumlah: amount,
+              },
+            ],
+            source: 'bku_pdf',
+          });
+          bkuSeq++;
+          continue;
+        }
+      }
+
+      if (inferredType === 'rapbs' && cols.length >= 4) {
+        const kodeRek = cols.find((c) => /^5\.\d/.test(c)) || '5.1.02.01.0001';
+        const kodeKeg = cols.find((c) => /^\d{2}\.\d{2}/.test(c)) || '03.03.01';
+        const isCurrencyCol = (c: string) =>
+          c !== kodeRek &&
+          c !== kodeKeg &&
+          !/^\d{2}\.\d{2}\.\d{2}/.test(c) &&
+          !/^5\.\d\./.test(c) &&
+          /^(Rp\.?\s*)?\d{1,3}(\.\d{3})*(,\d{2})?$/i.test(c);
+        const amounts = cols
+          .map((c) => (isCurrencyCol(c) ? parseIndonesianCurrency(c) : 0))
+          .filter((n) => n >= 1000);
+        const pagu = amounts[amounts.length - 1] || 0;
+        const textCols = cols.filter(
+          (c) =>
+            c !== kodeRek &&
+            c !== kodeKeg &&
+            !isCurrencyCol(c) &&
+            c.length > 2
+        );
+        if (pagu > 0 && textCols.length > 0) {
+          rapbsItems.push({
+            id: `imp-rapbs-${Date.now()}-${rapbsSeq}`,
+            kodeKegiatan: kodeKeg,
+            namaKegiatan: textCols[0],
+            kodeRekening: kodeRek,
+            uraian: textCols[1] || textCols[0],
+            volume: 1,
+            satuan: 'Paket',
+            hargaSatuan: pagu,
+            jumlahPagu: pagu,
+            sumberDana: 'BOS Reguler',
+            tahap: 'Tahap 1',
+          });
+          rapbsSeq++;
+          continue;
+        }
+      }
+    }
+
+    // Free-form single-line PDF extraction fallback:
+    // Strip kode rekening & kode kegiatan before scanning currency tokens so 5.1.02.01.0001 is never matched as money
+    const dateMatch = /(\d{2}[-/]\d{2}[-/]\d{4}|\d{4}[-/]\d{2}[-/]\d{2})/.exec(line);
+    const rekMatch = /(5\.\d\.\d{2}\.\d{2}\.\d{4}|5\.\d\.\d{2}\.\d{2})/.exec(line);
+    const kegMatch = /(\d{2}\.\d{2}\.\d{2})/.exec(line);
+    const sanitizedForMoney = line
+      .replace(/(5\.\d\.\d{2}\.\d{2}\.\d{4}|5\.\d\.\d{2}\.\d{2})/g, ' ')
+      .replace(/\b\d{2}\.\d{2}\.\d{2}\b/g, ' ');
+    const moneyMatches = [
+      ...sanitizedForMoney.matchAll(/(?:^|\s)(?:Rp\.?\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{2})?)(?=\s|$|\|)/gi),
+    ];
+
+    if (inferredType === 'bku' && dateMatch && moneyMatches.length > 0) {
+      const tanggal = normalizeDateToken(dateMatch[1]) || '2026-03-01';
+      const lastMoney = moneyMatches[moneyMatches.length - 1][1];
+      const amount = parseIndonesianCurrency(lastMoney);
+      if (amount >= 1000) {
+        const buktiMatch = /\b([A-Z]{2,5}[-/]\d{2,4})\b/.exec(line);
+        const noBukti = buktiMatch ? buktiMatch[1] : `BKU-${String(bkuSeq).padStart(3, '0')}`;
+        const kodeRekening = rekMatch ? rekMatch[1] : '5.1.02.01.0001';
+        const kodeKegiatan = kegMatch ? kegMatch[1] : '03.03.01';
+
+        let middle = line
+          .replace(dateMatch[0], '')
+          .replace(noBukti, '')
+          .replace(kodeRekening, '')
+          .replace(kodeKegiatan, '')
+          .replace(moneyMatches[moneyMatches.length - 1][0], '')
+          .replace(/\|/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+        const parts = middle.split(/\s{2,}|\s-\s/);
+        const uraian = parts[0] || middle || 'Belanja Operasional BOS';
+        const penerima = parts[1] || 'Penyedia Barang/Jasa Sekolah';
+        const jenisBelanja: JenisBelanja = /jasa|servis|honor|langganan/i.test(uraian)
+          ? 'jasa'
+          : kodeRekening.startsWith('5.2')
+            ? 'modal'
+            : 'barang';
+        const tax = calculateBosTaxes(amount, jenisBelanja, true, true);
+
+        transactions.push({
+          id: `imp-bku-${Date.now()}-${bkuSeq}`,
+          tanggal,
+          noBukti,
+          kodeKegiatan,
+          kodeRekening,
+          uraian,
+          penerima,
+          alamatPenerima: 'Alamat Mitra Terdaftar',
+          npwpPenerima: '01.234.567.8-001.000',
+          jumlahBruto: amount,
+          ppn: tax.ppn,
+          pph21: tax.pph21,
+          pph22: tax.pph22,
+          pph23: tax.pph23,
+          jumlahNetto: tax.netto,
+          jenisBelanja,
+          items: [
+            {
+              namaBarang: uraian,
+              spesifikasi: 'Hasil ekstraksi BKU PDF',
+              volume: 1,
+              satuan: 'Paket',
+              hargaSatuan: amount,
+              jumlah: amount,
+            },
+          ],
+          source: 'bku_pdf',
+        });
+        bkuSeq++;
+      }
+    } else if (inferredType === 'rapbs' && rekMatch && moneyMatches.length > 0) {
+      const lastMoney = moneyMatches[moneyMatches.length - 1][1];
+      const pagu = parseIndonesianCurrency(lastMoney);
+      if (pagu >= 1000) {
+        const kodeRekening = rekMatch[1];
+        const kodeKegiatan = kegMatch ? kegMatch[1] : '03.03.01';
+        const uraian = line
+          .replace(kodeRekening, '')
+          .replace(kodeKegiatan, '')
+          .replace(moneyMatches[moneyMatches.length - 1][0], '')
+          .replace(/\|/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        rapbsItems.push({
+          id: `imp-rapbs-${Date.now()}-${rapbsSeq}`,
+          kodeKegiatan,
+          namaKegiatan: uraian || 'Kegiatan Operasional Sekolah',
+          kodeRekening,
+          uraian: uraian || 'Belanja Operasional BOS',
+          volume: 1,
+          satuan: 'Paket',
+          hargaSatuan: pagu,
+          jumlahPagu: pagu,
+          sumberDana: 'BOS Reguler',
+          tahap: 'Tahap 1',
+        });
+        rapbsSeq++;
+      }
+    }
+  }
+
+  if (inferredType === 'bku' && transactions.length === 0) {
+    warnings.push(
+      'Tidak ditemukan baris transaksi BKU standar pada teks PDF. Gunakan Ekstrak Cerdas AI untuk PDF hasil scan atau format tabel kompleks.'
+    );
+  }
+  if (inferredType === 'rapbs' && rapbsItems.length === 0) {
+    warnings.push(
+      'Tidak ditemukan baris anggaran RAPBS standar pada teks PDF. Gunakan Ekstrak Cerdas AI untuk PDF hasil scan atau format tabel kompleks.'
+    );
+  }
+
+  return {
+    documentType: inferredType,
+    transactions,
+    rapbsItems,
+    warnings,
+  };
+}

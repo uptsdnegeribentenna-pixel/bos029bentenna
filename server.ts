@@ -1,0 +1,801 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import express from 'express';
+import { createServer as createViteServer } from 'vite';
+import { WebSocket, WebSocketServer } from 'ws';
+import { GoogleGenAI, Type } from '@google/genai';
+import { extractText, getDocumentProxy } from 'unpdf';
+
+import { createInitialAppState } from './src/data/seedData';
+import type {
+  BkuTransaction,
+  BosAppState,
+  DigitalSignature,
+  RapbsItem,
+  SchoolProfile,
+  SpjDocumentPackage,
+  SpjStatus,
+  UserRole,
+  VerificationNotification,
+} from './src/types/bos';
+import {
+  calculateBosTaxes,
+  createSpjPackageFromTransaction,
+  parseBkuAndRapbsText,
+} from './src/utils/bosLogic';
+
+const PORT = Number(process.env.PORT || 3000);
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const PDF_DIR = path.join(DATA_DIR, 'pdfs');
+const DB_FILE = path.join(DATA_DIR, 'bos-state.json');
+
+function ensureStorageDirs() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(PDF_DIR)) {
+    fs.mkdirSync(PDF_DIR, { recursive: true });
+  }
+}
+
+function loadState(): BosAppState {
+  ensureStorageDirs();
+  if (fs.existsSync(DB_FILE)) {
+    try {
+      const raw = fs.readFileSync(DB_FILE, 'utf-8');
+      const parsed = JSON.parse(raw) as BosAppState;
+      if (parsed && parsed.school && Array.isArray(parsed.transactions)) {
+        return parsed;
+      }
+    } catch {
+      // Fall back to clean seed state if file is corrupted
+    }
+  }
+  const initial = createInitialAppState();
+  fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
+  return initial;
+}
+
+function saveState(state: BosAppState) {
+  ensureStorageDirs();
+  fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2), 'utf-8');
+}
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex').slice(0, 16).toUpperCase();
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '25mb' }));
+
+  let state = loadState();
+
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ server, path: '/ws' });
+
+  const clientRoles = new Map<WebSocket, { role: UserRole; clientId: string }>();
+
+  function broadcastEvent(event: string, payload: unknown) {
+    const message = JSON.stringify({ event, payload, timestamp: new Date().toISOString() });
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(message);
+      }
+    }
+  }
+
+  function broadcastPresence() {
+    const active = Array.from(clientRoles.values());
+    broadcastEvent('presence:update', {
+      connectedClients: active.length,
+      roles: active.map((c) => c.role),
+    });
+  }
+
+  wss.on('connection', (ws) => {
+    const clientId = crypto.randomUUID().slice(0, 8);
+    clientRoles.set(ws, { role: 'bendahara', clientId });
+
+    ws.send(
+      JSON.stringify({
+        event: 'state:init',
+        payload: {
+          school: state.school,
+          rapbs: state.rapbs,
+          transactions: state.transactions,
+          spjPackages: state.spjPackages,
+          notifications: state.notifications,
+        },
+        timestamp: new Date().toISOString(),
+      })
+    );
+    broadcastPresence();
+
+    ws.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString()) as { event?: string; role?: UserRole };
+        if (msg.event === 'client:role' && msg.role) {
+          clientRoles.set(ws, { role: msg.role, clientId });
+          broadcastPresence();
+        }
+      } catch {
+        // Ignore malformed client messages
+      }
+    });
+
+    ws.on('close', () => {
+      clientRoles.delete(ws);
+      broadcastPresence();
+    });
+  });
+
+  function pushNotification(input: Omit<VerificationNotification, 'id' | 'createdAt' | 'read'>) {
+    const notif: VerificationNotification = {
+      ...input,
+      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+      read: false,
+    };
+    state.notifications = [notif, ...state.notifications].slice(0, 50);
+    saveState(state);
+    broadcastEvent('notification:new', notif);
+    return notif;
+  }
+
+  // --- REST API ---
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, connectedClients: wss.clients.size });
+  });
+
+  app.get('/api/state', (_req, res) => {
+    res.json({
+      school: state.school,
+      rapbs: state.rapbs,
+      transactions: state.transactions,
+      spjPackages: state.spjPackages,
+      notifications: state.notifications,
+    });
+  });
+
+  app.put('/api/school', (req, res) => {
+    const body = req.body as Partial<SchoolProfile>;
+    if (!body || !body.namaSekolah) {
+      res.status(400).json({ error: 'Nama sekolah wajib diisi.' });
+      return;
+    }
+    state.school = { ...state.school, ...body };
+    // Sync school header info to draft SPJ packages
+    state.spjPackages = state.spjPackages.map((spj) =>
+      spj.status === 'draft' || spj.status === 'perlu_revisi'
+        ? { ...spj, sekolah: { ...state.school }, updatedAt: new Date().toISOString() }
+        : spj
+    );
+    saveState(state);
+    broadcastEvent('school:updated', state.school);
+    broadcastEvent('spj:list', state.spjPackages);
+    res.json({ school: state.school });
+  });
+
+  app.post('/api/transactions', (req, res) => {
+    const body = req.body as Partial<BkuTransaction> & { autoCreateSpj?: boolean };
+    if (!body.uraian || !body.penerima || !body.jumlahBruto || Number(body.jumlahBruto) <= 0) {
+      res.status(400).json({ error: 'Uraian, penerima, dan nominal bruto wajib diisi.' });
+      return;
+    }
+
+    const bruto = Math.round(Number(body.jumlahBruto));
+    const jenisBelanja = body.jenisBelanja || 'barang';
+    const tax = calculateBosTaxes(bruto, jenisBelanja, Boolean(body.npwpPenerima && body.npwpPenerima !== '-'), true);
+
+    const id = `tx-${Date.now()}`;
+    const seq = state.transactions.length + 1;
+    const tx: BkuTransaction = {
+      id,
+      tanggal: body.tanggal || new Date().toISOString().slice(0, 10),
+      noBukti: body.noBukti || `BKU-${String(seq).padStart(3, '0')}`,
+      kodeKegiatan: body.kodeKegiatan || '03.03.01',
+      kodeRekening: body.kodeRekening || '5.1.02.01.0001',
+      uraian: body.uraian,
+      penerima: body.penerima,
+      alamatPenerima: body.alamatPenerima || 'Alamat Rekanan Terdaftar',
+      npwpPenerima: body.npwpPenerima || '-',
+      jumlahBruto: bruto,
+      ppn: body.ppn ?? tax.ppn,
+      pph21: body.pph21 ?? tax.pph21,
+      pph22: body.pph22 ?? tax.pph22,
+      pph23: body.pph23 ?? tax.pph23,
+      jumlahNetto: body.jumlahNetto ?? tax.netto,
+      jenisBelanja,
+      items:
+        body.items && body.items.length > 0
+          ? body.items
+          : [
+              {
+                namaBarang: body.uraian,
+                spesifikasi: 'Sesuai nota transaksi BKU',
+                volume: 1,
+                satuan: 'Paket',
+                hargaSatuan: bruto,
+                jumlah: bruto,
+              },
+            ],
+      source: body.source || 'manual',
+    };
+
+    let createdSpj: SpjDocumentPackage | undefined;
+    if (body.autoCreateSpj !== false) {
+      createdSpj = createSpjPackageFromTransaction(tx, state.school, state.spjPackages.length + 1);
+      tx.spjId = createdSpj.id;
+      state.spjPackages = [createdSpj, ...state.spjPackages];
+    }
+
+    state.transactions = [tx, ...state.transactions];
+    saveState(state);
+    broadcastEvent('state:sync', {
+      transactions: state.transactions,
+      spjPackages: state.spjPackages,
+    });
+
+    if (createdSpj) {
+      pushNotification({
+        spjId: createdSpj.id,
+        nomorKuitansi: createdSpj.nomorKuitansi,
+        judul: 'Paket SPJ Baru Dibuat',
+        pesan: `Kuitansi, BAST, dan Nota Pesanan untuk ${tx.noBukti} (${tx.penerima}) siap ditandatangani.`,
+        status: 'draft',
+        actorName: state.school.namaBendahara,
+        actorRole: 'bendahara',
+      });
+    }
+
+    res.status(201).json({ transaction: tx, spjPackage: createdSpj });
+  });
+
+  app.post('/api/spj/generate', (req, res) => {
+    const { transactionId } = req.body as { transactionId?: string };
+    const tx = state.transactions.find((t) => t.id === transactionId);
+    if (!tx) {
+      res.status(404).json({ error: 'Transaksi BKU tidak ditemukan.' });
+      return;
+    }
+
+    const existing = state.spjPackages.find((s) => s.transactionId === tx.id);
+    if (existing) {
+      res.json({ spjPackage: existing });
+      return;
+    }
+
+    const spj = createSpjPackageFromTransaction(tx, state.school, state.spjPackages.length + 1);
+    tx.spjId = spj.id;
+    state.spjPackages = [spj, ...state.spjPackages];
+    saveState(state);
+
+    broadcastEvent('state:sync', {
+      transactions: state.transactions,
+      spjPackages: state.spjPackages,
+    });
+
+    pushNotification({
+      spjId: spj.id,
+      nomorKuitansi: spj.nomorKuitansi,
+      judul: 'SPJ Otomatis Terbentuk',
+      pesan: `Dokumen Nota Pesanan, BAST, dan Kuitansi untuk ${tx.noBukti} otomatis dibuat dari BKU.`,
+      status: 'draft',
+      actorName: state.school.namaBendahara,
+      actorRole: 'bendahara',
+    });
+
+    res.status(201).json({ spjPackage: spj });
+  });
+
+  app.post('/api/spj/generate-all', (_req, res) => {
+    const pendingTxs = state.transactions.filter(
+      (tx) => !state.spjPackages.some((spj) => spj.transactionId === tx.id)
+    );
+    const created: SpjDocumentPackage[] = [];
+    for (const tx of pendingTxs) {
+      const spj = createSpjPackageFromTransaction(
+        tx,
+        state.school,
+        state.spjPackages.length + created.length + 1
+      );
+      tx.spjId = spj.id;
+      created.push(spj);
+    }
+
+    if (created.length > 0) {
+      state.spjPackages = [...created, ...state.spjPackages];
+      saveState(state);
+      broadcastEvent('state:sync', {
+        transactions: state.transactions,
+        spjPackages: state.spjPackages,
+      });
+      pushNotification({
+        spjId: created[0].id,
+        nomorKuitansi: `${created.length} Paket SPJ`,
+        judul: `${created.length} Paket SPJ Otomatis Dibuat`,
+        pesan: `Seluruh transaksi BKU yang belum memiliki SPJ kini telah dibuatkan Kuitansi, BAST, dan Nota Pesanan.`,
+        status: 'draft',
+        actorName: state.school.namaBendahara,
+        actorRole: 'bendahara',
+      });
+    }
+
+    res.json({ createdCount: created.length, spjPackages: state.spjPackages });
+  });
+
+  app.post('/api/spj/:id/sign', (req, res) => {
+    const { id } = req.params;
+    const body = req.body as {
+      role: UserRole | 'penyedia';
+      namaPenandatangan: string;
+      nip: string;
+      jabatan: string;
+      signatureDataUrl: string;
+      action?: 'sign_only' | 'submit' | 'approve' | 'reject';
+      catatanRevisi?: string;
+    };
+
+    const idx = state.spjPackages.findIndex((s) => s.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Paket SPJ tidak ditemukan.' });
+      return;
+    }
+
+    const spj = state.spjPackages[idx];
+    const nowIso = new Date().toISOString();
+
+    if (body.action !== 'reject') {
+      if (!body.signatureDataUrl || !body.namaPenandatangan) {
+        res.status(400).json({ error: 'Tanda tangan digital dan nama penandatangan wajib diisi.' });
+        return;
+      }
+
+      const certHash = `SHA256-${sha256Hex(`${spj.id}|${body.role}|${body.namaPenandatangan}|${nowIso}`)}`;
+      const verificationCode = `TTE-${sha256Hex(`${spj.documentHash}|${body.role}`).slice(0, 8)}`;
+
+      const signature: DigitalSignature = {
+        role: body.role,
+        namaPenandatangan: body.namaPenandatangan,
+        nip: body.nip || '-',
+        jabatan: body.jabatan,
+        signatureDataUrl: body.signatureDataUrl,
+        signedAt: nowIso,
+        certificateHash: certHash,
+        verificationCode,
+      };
+
+      if (body.role === 'bendahara') spj.signatures.bendahara = signature;
+      else if (body.role === 'kepala_sekolah') spj.signatures.kepalaSekolah = signature;
+      else if (body.role === 'verifikator') spj.signatures.verifikator = signature;
+      else if (body.role === 'penyedia') spj.signatures.penyedia = signature;
+    }
+
+    let nextStatus: SpjStatus = spj.status;
+    let notifTitle = 'Dokumen Ditandatangani Secara Digital';
+    let notifMsg = `${body.namaPenandatangan} (${body.jabatan}) membubuhkan tanda tangan digital pada ${spj.nomorKuitansi}.`;
+
+    if (body.action === 'submit') {
+      nextStatus = 'menunggu_verifikasi';
+      spj.catatanRevisi = undefined;
+      notifTitle = 'Pengajuan Verifikasi SPJ Masuk';
+      notifMsg = `Bendahara mengajukan ${spj.nomorKuitansi} (${spj.penerima}) untuk verifikasi & TTE Kepala Sekolah.`;
+    } else if (body.action === 'approve') {
+      nextStatus = 'terverifikasi';
+      spj.catatanRevisi = undefined;
+      notifTitle = 'SPJ Disetujui & Terverifikasi TTE';
+      notifMsg = `${spj.nomorKuitansi} telah disetujui dan ditandatangani digital oleh ${body.namaPenandatangan}. PDF siap cetak tersedia.`;
+    } else if (body.action === 'reject') {
+      nextStatus = 'perlu_revisi';
+      spj.catatanRevisi = body.catatanRevisi || 'Mohon periksa kembali kelengkapan rincian belanja dan pajak.';
+      notifTitle = 'SPJ Dikembalikan — Perlu Revisi';
+      notifMsg = `${body.namaPenandatangan} meminta revisi pada ${spj.nomorKuitansi}: "${spj.catatanRevisi}"`;
+    }
+
+    spj.status = nextStatus;
+    spj.updatedAt = nowIso;
+    state.spjPackages[idx] = spj;
+    saveState(state);
+
+    broadcastEvent('spj:updated', spj);
+    const notification = pushNotification({
+      spjId: spj.id,
+      nomorKuitansi: spj.nomorKuitansi,
+      judul: notifTitle,
+      pesan: notifMsg,
+      status: nextStatus,
+      actorName: body.namaPenandatangan || 'Verifikator',
+      actorRole: body.role === 'penyedia' ? 'bendahara' : body.role,
+    });
+
+    res.json({ spjPackage: spj, notification });
+  });
+
+  app.post('/api/spj/:id/save-pdf', (req, res) => {
+    const { id } = req.params;
+    const { pdfBase64, fileName } = req.body as { pdfBase64?: string; fileName?: string };
+    const idx = state.spjPackages.findIndex((s) => s.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Paket SPJ tidak ditemukan.' });
+      return;
+    }
+    if (!pdfBase64) {
+      res.status(400).json({ error: 'Data PDF tidak ditemukan.' });
+      return;
+    }
+
+    ensureStorageDirs();
+    const cleanBase64 = pdfBase64.replace(/^data:application\/pdf;base64,/, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    const safeFile = `${id}.pdf`;
+    fs.writeFileSync(path.join(PDF_DIR, safeFile), buffer);
+
+    const nowIso = new Date().toISOString();
+    state.spjPackages[idx].pdfSavedAt = nowIso;
+    state.spjPackages[idx].updatedAt = nowIso;
+    saveState(state);
+
+    broadcastEvent('spj:updated', state.spjPackages[idx]);
+    res.json({
+      saved: true,
+      fileName: fileName || `${state.spjPackages[idx].nomorKuitansi.replace(/[/\\]/g, '-')}.pdf`,
+      pdfSavedAt: nowIso,
+      downloadUrl: `/api/spj/${id}/pdf`,
+    });
+  });
+
+  app.get('/api/spj/:id/pdf', (req, res) => {
+    const { id } = req.params;
+    const pdfPath = path.join(PDF_DIR, `${id}.pdf`);
+    if (!fs.existsSync(pdfPath)) {
+      res.status(404).json({ error: 'Arsip PDF belum tersimpan di server.' });
+      return;
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="SPJ-${id}.pdf"`);
+    fs.createReadStream(pdfPath).pipe(res);
+  });
+
+  app.post('/api/import/commit', (req, res) => {
+    const {
+      transactions = [],
+      rapbsItems = [],
+      autoGenerateSpj = true,
+    } = req.body as {
+      transactions?: BkuTransaction[];
+      rapbsItems?: RapbsItem[];
+      autoGenerateSpj?: boolean;
+    };
+
+    const existingNoBukti = new Set(state.transactions.map((t) => t.noBukti));
+    const addedTxs: BkuTransaction[] = [];
+    const addedSpjs: SpjDocumentPackage[] = [];
+
+    for (const rawTx of transactions) {
+      const noBukti = existingNoBukti.has(rawTx.noBukti)
+        ? `${rawTx.noBukti}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`
+        : rawTx.noBukti;
+      existingNoBukti.add(noBukti);
+
+      const tx: BkuTransaction = {
+        ...rawTx,
+        id: rawTx.id || `tx-imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        noBukti,
+      };
+      if (autoGenerateSpj) {
+        const spj = createSpjPackageFromTransaction(
+          tx,
+          state.school,
+          state.spjPackages.length + addedSpjs.length + 1
+        );
+        tx.spjId = spj.id;
+        addedSpjs.push(spj);
+      }
+      addedTxs.push(tx);
+    }
+
+    const addedRapbs: RapbsItem[] = rapbsItems.map((r, i) => ({
+      ...r,
+      id: r.id || `rapbs-imp-${Date.now()}-${i}`,
+    }));
+
+    state.transactions = [...addedTxs, ...state.transactions];
+    state.rapbs = [...addedRapbs, ...state.rapbs];
+    state.spjPackages = [...addedSpjs, ...state.spjPackages];
+    saveState(state);
+
+    broadcastEvent('state:sync', {
+      rapbs: state.rapbs,
+      transactions: state.transactions,
+      spjPackages: state.spjPackages,
+    });
+
+    pushNotification({
+      spjId: addedSpjs[0]?.id || state.spjPackages[0]?.id || 'spj-001',
+      nomorKuitansi: addedTxs.length > 0 ? `${addedTxs.length} Transaksi BKU` : `${addedRapbs.length} Pos RAPBS`,
+      judul: 'Impor BKU / RAPBS Berhasil',
+      pesan: `Berhasil mengimpor ${addedTxs.length} transaksi BKU, ${addedRapbs.length} item RAPBS, dan membuat ${addedSpjs.length} paket SPJ otomatis.`,
+      status: 'draft',
+      actorName: state.school.namaBendahara,
+      actorRole: 'bendahara',
+    });
+
+    res.status(201).json({
+      addedTransactions: addedTxs.length,
+      addedRapbs: addedRapbs.length,
+      addedSpj: addedSpjs.length,
+      rapbs: state.rapbs,
+      transactions: state.transactions,
+      spjPackages: state.spjPackages,
+    });
+  });
+
+  app.post('/api/notifications/read-all', (_req, res) => {
+    state.notifications = state.notifications.map((n) => ({ ...n, read: true }));
+    saveState(state);
+    broadcastEvent('notifications:sync', state.notifications);
+    res.json({ notifications: state.notifications });
+  });
+
+  app.post('/api/notifications/:id/read', (req, res) => {
+    const { id } = req.params;
+    state.notifications = state.notifications.map((n) =>
+      n.id === id ? { ...n, read: true } : n
+    );
+    saveState(state);
+    broadcastEvent('notifications:sync', state.notifications);
+    res.json({ notifications: state.notifications });
+  });
+
+  app.post('/api/reset-demo', (_req, res) => {
+    state = createInitialAppState();
+    saveState(state);
+    broadcastEvent('state:init', {
+      school: state.school,
+      rapbs: state.rapbs,
+      transactions: state.transactions,
+      spjPackages: state.spjPackages,
+      notifications: state.notifications,
+    });
+    res.json({ ok: true });
+  });
+
+  // --- PDF EXTRACTION ENDPOINTS ---
+
+  app.post('/api/pdf/extract-local', async (req, res) => {
+    try {
+      const { fileBase64, docType } = req.body as {
+        fileName?: string;
+        fileBase64?: string;
+        docType?: 'bku' | 'rapbs';
+      };
+      if (!fileBase64) {
+        res.status(400).json({ error: 'File PDF tidak valid atau kosong.' });
+        return;
+      }
+
+      const cleanBase64 = fileBase64.replace(/^data:application\/pdf;base64,/, '');
+      const bytes = new Uint8Array(Buffer.from(cleanBase64, 'base64'));
+      const pdf = await getDocumentProxy(bytes);
+      const { text } = await extractText(pdf, { mergePages: true });
+
+      const parsed = parseBkuAndRapbsText(text || '', docType);
+      res.json({
+        method: 'local_parser',
+        rawTextPreview: (text || '').slice(0, 1200),
+        ...parsed,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Gagal membaca file PDF.';
+      res.status(500).json({ error: `Gagal mengekstrak teks PDF: ${message}` });
+    }
+  });
+
+  app.post('/api/pdf/extract-ai', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error:
+          'GEMINI_API_KEY belum dikonfigurasi pada Settings > Secrets. Gunakan Ekstrak PDF Lokal untuk PDF teks/ARKAS standar atau tambahkan kunci Gemini API untuk PDF hasil scan.',
+      });
+      return;
+    }
+
+    try {
+      const { fileBase64, docType } = req.body as {
+        fileName?: string;
+        fileBase64?: string;
+        docType?: 'bku' | 'rapbs';
+      };
+      if (!fileBase64) {
+        res.status(400).json({ error: 'File PDF wajib diunggah.' });
+        return;
+      }
+
+      const cleanBase64 = fileBase64.replace(/^data:application\/pdf;base64,/, '');
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const prompt = `Anda adalah auditor keuangan sekolah Indonesia ahli ARKAS/BOS.
+Ekstrak seluruh data pengeluaran dari dokumen PDF ${docType === 'rapbs' ? 'RAPBS/RKAS' : 'Buku Kas Umum (BKU) atau RAPBS'} ini.
+Kembalikan JSON terstruktur:
+- documentType: "bku" jika berisi transaksi pengeluaran riil bertanggal/nomor bukti, atau "rapbs" jika berisi daftar pagu rencana anggaran.
+- transactions: daftar transaksi pengeluaran (tanggal format YYYY-MM-DD, noBukti, kodeKegiatan, kodeRekening, uraian, penerima/toko, jumlahBruto angka integer Rupiah, jenisBelanja: "barang" | "jasa" | "modal").
+- rapbsItems: daftar pos anggaran RAPBS (kodeKegiatan, namaKegiatan, kodeRekening, uraian, volume, satuan, hargaSatuan, jumlahPagu, sumberDana, tahap).
+Pastikan semua nominal angka bersih tanpa titik/Rp.`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: {
+          parts: [
+            {
+              inlineData: {
+                mimeType: 'application/pdf',
+                data: cleanBase64,
+              },
+            },
+            { text: prompt },
+          ],
+        },
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              documentType: { type: Type.STRING },
+              transactions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    tanggal: { type: Type.STRING },
+                    noBukti: { type: Type.STRING },
+                    kodeKegiatan: { type: Type.STRING },
+                    kodeRekening: { type: Type.STRING },
+                    uraian: { type: Type.STRING },
+                    penerima: { type: Type.STRING },
+                    jumlahBruto: { type: Type.NUMBER },
+                    jenisBelanja: { type: Type.STRING },
+                  },
+                },
+              },
+              rapbsItems: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    kodeKegiatan: { type: Type.STRING },
+                    namaKegiatan: { type: Type.STRING },
+                    kodeRekening: { type: Type.STRING },
+                    uraian: { type: Type.STRING },
+                    volume: { type: Type.NUMBER },
+                    satuan: { type: Type.STRING },
+                    hargaSatuan: { type: Type.NUMBER },
+                    jumlahPagu: { type: Type.NUMBER },
+                    sumberDana: { type: Type.STRING },
+                    tahap: { type: Type.STRING },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      const parsedJson = JSON.parse((response.text ?? '{}').trim()) as {
+        documentType?: 'bku' | 'rapbs';
+        transactions?: Array<{
+          tanggal?: string;
+          noBukti?: string;
+          kodeKegiatan?: string;
+          kodeRekening?: string;
+          uraian?: string;
+          penerima?: string;
+          jumlahBruto?: number;
+          jenisBelanja?: 'barang' | 'jasa' | 'modal';
+        }>;
+        rapbsItems?: Array<Partial<RapbsItem>>;
+      };
+
+      const transactions: BkuTransaction[] = (parsedJson.transactions || [])
+        .filter((t) => t.uraian && Number(t.jumlahBruto) > 0)
+        .map((t, idx) => {
+          const bruto = Math.round(Number(t.jumlahBruto || 0));
+          const jenis =
+            t.jenisBelanja === 'jasa' || t.jenisBelanja === 'modal' ? t.jenisBelanja : 'barang';
+          const tax = calculateBosTaxes(bruto, jenis, true, true);
+          return {
+            id: `ai-bku-${Date.now()}-${idx + 1}`,
+            tanggal: t.tanggal || new Date().toISOString().slice(0, 10),
+            noBukti: t.noBukti || `BKU-AI-${String(idx + 1).padStart(3, '0')}`,
+            kodeKegiatan: t.kodeKegiatan || '03.03.01',
+            kodeRekening: t.kodeRekening || '5.1.02.01.0001',
+            uraian: t.uraian || 'Belanja Operasional BOS',
+            penerima: t.penerima || 'Mitra Penyedia Sekolah',
+            alamatPenerima: 'Alamat Mitra Terdaftar',
+            npwpPenerima: '-',
+            jumlahBruto: bruto,
+            ppn: tax.ppn,
+            pph21: tax.pph21,
+            pph22: tax.pph22,
+            pph23: tax.pph23,
+            jumlahNetto: tax.netto,
+            jenisBelanja: jenis,
+            items: [
+              {
+                namaBarang: t.uraian || 'Belanja Operasional BOS',
+                spesifikasi: 'Diekstrak otomatis dari PDF melalui Gemini AI',
+                volume: 1,
+                satuan: 'Paket',
+                hargaSatuan: bruto,
+                jumlah: bruto,
+              },
+            ],
+            source: 'bku_pdf',
+          };
+        });
+
+      const rapbsItems: RapbsItem[] = (parsedJson.rapbsItems || [])
+        .filter((r) => r.uraian && Number(r.jumlahPagu) > 0)
+        .map((r, idx) => ({
+          id: `ai-rapbs-${Date.now()}-${idx + 1}`,
+          kodeKegiatan: r.kodeKegiatan || '03.03.01',
+          namaKegiatan: r.namaKegiatan || r.uraian || 'Kegiatan Operasional Sekolah',
+          kodeRekening: r.kodeRekening || '5.1.02.01.0001',
+          uraian: r.uraian || 'Belanja Operasional',
+          volume: Number(r.volume || 1),
+          satuan: r.satuan || 'Paket',
+          hargaSatuan: Math.round(Number(r.hargaSatuan || r.jumlahPagu || 0)),
+          jumlahPagu: Math.round(Number(r.jumlahPagu || 0)),
+          sumberDana: r.sumberDana || 'BOS Reguler',
+          tahap: r.tahap || 'Tahap 1',
+        }));
+
+      res.json({
+        method: 'gemini_ai',
+        documentType: parsedJson.documentType || docType || 'bku',
+        transactions,
+        rapbsItems,
+        warnings: [],
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Gagal memproses PDF dengan AI.';
+      res.status(502).json({ error: `Gagal mengekstrak PDF via Gemini AI: ${message}` });
+    }
+  });
+
+  // --- VITE / STATIC SERVING ---
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`SI-BOS server listening on http://localhost:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start SI-BOS server:', err);
+  process.exit(1);
+});
