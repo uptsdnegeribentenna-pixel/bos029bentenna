@@ -4,11 +4,15 @@ import {
   calculateBosTaxes,
   computeDocumentFingerprint,
   createSpjPackageFromTransaction,
+  extractKuitansiShortNumber,
   formatRupiah,
+  formatRupiahDot,
   formatTanggalIndonesia,
+  formatTanggalSlash,
   generateDocumentNumbers,
   matchBkuWithRapbs,
   parseBkuAndRapbsText,
+  splitKopDinasLines,
   terbilang,
 } from './bosLogic';
 import type { BkuTransaction, RapbsItem, SchoolProfile } from '../types/bos';
@@ -45,9 +49,33 @@ test('terbilang converts Indonesian numbers accurately', () => {
   assert.equal(terbilang(15750500), 'Lima Belas Juta Tujuh Ratus Lima Puluh Ribu Lima Ratus Rupiah');
 });
 
-test('formatTanggalIndonesia formats ISO dates cleanly', () => {
+test('formatTanggalIndonesia, formatTanggalSlash, and formatRupiahDot format Kuitansi values cleanly', () => {
   assert.equal(formatTanggalIndonesia('2026-03-14'), '14 Maret 2026');
+  assert.equal(formatTanggalSlash('2026-01-07'), '07/01/2026');
   assert.equal(formatRupiah(2500000), 'Rp\u00a02.500.000');
+  assert.equal(formatRupiahDot(2500000), 'Rp. 2.500.000');
+});
+
+test('extractKuitansiShortNumber and splitKopDinasLines format Kuitansi header & metadata', () => {
+  assert.equal(extractKuitansiShortNumber('BPU03/BOS/III/2026', 'BPU03'), '003');
+  assert.equal(extractKuitansiShortNumber('KWT/012/BOS/III/2026', 'BKU-012'), '012');
+  assert.equal(extractKuitansiShortNumber('TANPA-ANGKA', undefined), '001');
+
+  assert.deepEqual(
+    splitKopDinasLines({
+      kopDinas: 'Pemerintah Kab. Luwu Utara · Dinas Pendidikan',
+      kabupaten: 'Kab. Luwu Utara',
+    }),
+    ['PEMERINTAH KABUPATEN LUWU UTARA', 'DINAS PENDIDIKAN DAN KEBUDAYAAN']
+  );
+
+  assert.deepEqual(
+    splitKopDinasLines({
+      kopDinas: 'DINAS PENDIDIKAN PROVINSI DKI JAKARTA',
+      kabupaten: 'Jakarta Selatan',
+    }),
+    ['DINAS PENDIDIKAN PROVINSI DKI JAKARTA', 'DINAS PENDIDIKAN DAN KEBUDAYAAN']
+  );
 });
 
 test('calculateBosTaxes applies PPN 11% and PPh 22 for goods above 2 million', () => {
@@ -309,4 +337,40 @@ test('extractMultipleArkasPdfs handles multiple selected PDFs with auto-detectio
   const uniqueTxIds = new Set(batch.transactions.map((t) => t.id));
   assert.equal(uniqueRapbsIds.size, 34);
   assert.equal(uniqueTxIds.size, 44);
+});
+
+test('safeParseJsonResponse handles non-JSON proxy errors cleanly without SyntaxError', async () => {
+  const { safeParseJsonResponse } = await import('./httpUtils');
+
+  const proxyErrorResp = new Response('The page cannot be displayed due to payload size.', {
+    status: 413,
+    headers: { 'content-type': 'text/plain' },
+  });
+  await assert.rejects(
+    () => safeParseJsonResponse(proxyErrorResp),
+    /Ukuran file PDF melebihi batas permintaan server/
+  );
+
+  const genericNonJsonResp = new Response('The page could not be loaded', {
+    status: 502,
+    headers: { 'content-type': 'text/html' },
+  });
+  await assert.rejects(
+    () => safeParseJsonResponse(genericNonJsonResp),
+    /Respons server tidak valid \(HTTP 502\)/
+  );
+
+  const jsonErrorResp = new Response(JSON.stringify({ error: 'File PDF kosong.' }), {
+    status: 400,
+    headers: { 'content-type': 'application/json' },
+  });
+  await assert.rejects(() => safeParseJsonResponse(jsonErrorResp), /File PDF kosong\./);
+
+  const okResp = new Response(JSON.stringify({ ok: true, count: 5 }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+  const parsed = await safeParseJsonResponse<{ ok: boolean; count: number }>(okResp);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.count, 5);
 });

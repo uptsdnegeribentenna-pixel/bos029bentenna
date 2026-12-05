@@ -154,6 +154,45 @@ export function hariIndonesia(isoDate: string): string {
   return HARI_ID[dt.getUTCDay()];
 }
 
+export function formatTanggalSlash(isoDate: string): string {
+  const { year, month, day } = parseIsoDateParts(isoDate);
+  return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+}
+
+export function formatRupiahDot(angka: number): string {
+  const safe = Number.isFinite(angka) ? Math.round(angka) : 0;
+  return `Rp. ${new Intl.NumberFormat('id-ID').format(safe)}`;
+}
+
+export function extractKuitansiShortNumber(nomorKuitansi: string, noBuktiBku?: string): string {
+  const kwtMatch = /KWT\/(\d+)/i.exec(nomorKuitansi);
+  if (kwtMatch) return kwtMatch[1].padStart(3, '0');
+  const bpuMatch = /(\d+)/.exec(noBuktiBku || nomorKuitansi);
+  if (bpuMatch) return bpuMatch[1].padStart(3, '0');
+  return '001';
+}
+
+export function splitKopDinasLines(school: Pick<SchoolProfile, 'kopDinas' | 'kabupaten'>): [string, string] {
+  const parts = school.kopDinas
+    .split(/[·|/\n]/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (parts.length >= 2) {
+    const line1 = parts[0].replace(/\bKAB\.\s*/gi, 'KABUPATEN ').toUpperCase();
+    const line2 = /DINAS PENDIDIKAN$/i.test(parts[1])
+      ? 'DINAS PENDIDIKAN DAN KEBUDAYAAN'
+      : parts[1].toUpperCase();
+    return [line1, line2];
+  }
+
+  const kab = (school.kabupaten || '').replace(/\bKAB\.\s*/gi, 'KABUPATEN ').trim();
+  const line1 =
+    parts[0]?.toUpperCase() ||
+    (kab ? `PEMERINTAH ${kab.toUpperCase()}` : 'PEMERINTAH DAERAH');
+  return [line1, 'DINAS PENDIDIKAN DAN KEBUDAYAAN'];
+}
+
 export function shiftIsoDate(isoDate: string, deltaDays: number): string {
   const { year, month, day } = parseIsoDateParts(isoDate);
   const dt = new Date(Date.UTC(year, month - 1, day + deltaDays));

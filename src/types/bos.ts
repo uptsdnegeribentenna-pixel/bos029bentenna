@@ -33,6 +33,8 @@ export interface SchoolProfile {
   ttdKepalaSekolah?: string;
   ttdBendahara?: string;
   stempelSekolah?: string;
+  logoKiri?: string;
+  logoKanan?: string;
 }
 
 export interface RapbsItem {

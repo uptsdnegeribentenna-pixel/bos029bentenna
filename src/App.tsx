@@ -18,6 +18,7 @@ import { SignaturePadModal } from './components/SignaturePadModal';
 import { SpjDocumentPreview } from './components/SpjDocumentPreview';
 import { TransactionsLedger } from './components/TransactionsLedger';
 import { defaultSchoolProfile } from './data/seedData';
+import { safeParseJsonResponse } from './utils/httpUtils';
 import type {
   BkuTransaction,
   JenisBelanja,
@@ -204,8 +205,7 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || 'Gagal mencatat belanja.');
+    const data = await safeParseJsonResponse<{ spjPackage?: { id: string } }>(resp);
     if (data.spjPackage) {
       setSelectedSpjId(data.spjPackage.id);
     }
@@ -218,8 +218,7 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ transactionId }),
     });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || 'Gagal membuat SPJ.');
+    const data = await safeParseJsonResponse<{ spjPackage?: { id: string } }>(resp);
     await fetchInitialState();
     if (data.spjPackage?.id) {
       navigateTo('documents', data.spjPackage.id);
@@ -245,8 +244,10 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || 'Gagal menyimpan data impor.');
+    const data = await safeParseJsonResponse<{
+      school?: SchoolProfile;
+      spjPackages?: SpjDocumentPackage[];
+    }>(resp);
     if (data.school) {
       setSchool(data.school);
     }
@@ -271,8 +272,7 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || 'Gagal memproses tanda tangan digital.');
+    await safeParseJsonResponse(resp);
     await fetchInitialState();
   };
 

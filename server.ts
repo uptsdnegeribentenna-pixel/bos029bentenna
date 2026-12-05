@@ -174,11 +174,18 @@ async function startServer() {
       return;
     }
     state.school = { ...state.school, ...body };
-    // Sync school header info to draft SPJ packages
+    // Sync school header info to draft/revisi SPJ packages, and always sync Kop Surat logos across all packages
     state.spjPackages = state.spjPackages.map((spj) =>
       spj.status === 'draft' || spj.status === 'perlu_revisi'
         ? { ...spj, sekolah: { ...state.school }, updatedAt: new Date().toISOString() }
-        : spj
+        : {
+            ...spj,
+            sekolah: {
+              ...spj.sekolah,
+              logoKiri: state.school.logoKiri,
+              logoKanan: state.school.logoKanan,
+            },
+          }
     );
     saveState(state);
     broadcastEvent('school:updated', state.school);
@@ -954,6 +961,33 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
       res.status(502).json({ error: `Gagal mengekstrak PDF via Gemini AI: ${message}` });
     }
   });
+
+  app.use('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+  });
+
+  app.use(
+    (
+      err: Error & { status?: number; type?: string },
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (req.path.startsWith('/api/')) {
+        if (err.type === 'entity.too.large') {
+          res.status(413).json({
+            error: 'Ukuran permintaan terlalu besar. Kurangi jumlah file per unggahan.',
+          });
+          return;
+        }
+        res.status(err.status || 500).json({
+          error: err.message || 'Terjadi kesalahan internal pada server API.',
+        });
+        return;
+      }
+      next(err);
+    }
+  );
 
   // --- VITE / STATIC SERVING ---
   if (process.env.NODE_ENV !== 'production') {

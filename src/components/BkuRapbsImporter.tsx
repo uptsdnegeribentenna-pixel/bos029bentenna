@@ -12,6 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type {
+  ArkasExtractResult,
   BkuCashSummary,
   BkuTransaction,
   PdfFileExtractionReport,
@@ -19,6 +20,11 @@ import type {
   SchoolProfile,
 } from '../types/bos';
 import { formatRupiah, parseBkuAndRapbsText } from '../utils/bosLogic';
+import {
+  extractMultiplePdfsInBrowser,
+  mergeArkasExtractResults,
+} from '../utils/clientPdfExtractor';
+import { safeParseJsonResponse } from '../utils/httpUtils';
 import { generateSampleBkuPdf, generateSampleRapbsPdf } from '../utils/pdfGenerator';
 
 interface BkuRapbsImporterProps {
@@ -38,7 +44,7 @@ interface QueuedPdfFile {
   id: string;
   name: string;
   size: number;
-  base64: string;
+  file: File;
   hint: FileHint;
 }
 
@@ -74,6 +80,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
   const [rawPaste, setRawPaste] = useState<string>('');
 
   const [loadingMode, setLoadingMode] = useState<'bundle' | 'ai' | null>(null);
+  const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
 
@@ -89,7 +96,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
   const [committing, setCommitting] = useState(false);
   const [commitMessage, setCommitMessage] = useState<string | null>(null);
 
-  const appendPdfFiles = async (fileList: FileList | File[]) => {
+  const appendPdfFiles = (fileList: FileList | File[]) => {
     const pdfs = Array.from(fileList).filter(
       (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
     );
@@ -102,15 +109,13 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
     setCommitMessage(null);
     setFileReports([]);
 
-    const loaded = await Promise.all(
-      pdfs.map(async (file, idx) => ({
-        id: `${file.name}-${file.size}-${Date.now()}-${idx}`,
-        name: file.name,
-        size: file.size,
-        base64: await readFileBase64(file),
-        hint: 'auto' as FileHint,
-      }))
-    );
+    const loaded: QueuedPdfFile[] = pdfs.map((file, idx) => ({
+      id: `${file.name}-${file.size}-${Date.now()}-${idx}`,
+      name: file.name,
+      size: file.size,
+      file,
+      hint: 'auto',
+    }));
 
     setSelectedFiles((prev) => {
       const existingKeys = new Set(prev.map((p) => `${p.name}:${p.size}`));
@@ -119,18 +124,18 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
     });
   };
 
-  const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      await appendPdfFiles(e.target.files);
+      appendPdfFiles(e.target.files);
     }
     e.target.value = '';
   };
 
-  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      await appendPdfFiles(e.dataTransfer.files);
+      appendPdfFiles(e.dataTransfer.files);
     }
   };
 
@@ -150,6 +155,54 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
     setError(null);
   };
 
+  const applyExtractResult = (data: ArkasExtractResult) => {
+    const nextPatch = (data.schoolPatch || {}) as Partial<SchoolProfile>;
+    setSchoolPatch(nextPatch);
+    setApplySchoolPatch(Object.keys(nextPatch).length > 0);
+    const summaries: BkuCashSummary[] = Array.isArray(data.bkuSummaries)
+      ? data.bkuSummaries
+      : data.bkuSummary
+        ? [data.bkuSummary]
+        : [];
+    setBkuSummaries(summaries);
+    setFileReports(Array.isArray(data.fileReports) ? data.fileReports : []);
+    setParsedTxs(data.transactions || []);
+    setParsedRapbs(data.rapbsItems || []);
+    setWarnings(data.warnings || []);
+    setReplaceExisting(selectedFiles.length > 1 || Object.keys(nextPatch).length > 0);
+  };
+
+  const extractViaServerPerFile = async (mode: 'bundle' | 'ai'): Promise<ArkasExtractResult> => {
+    const perFileResults: ArkasExtractResult[] = [];
+    const endpoint = mode === 'ai' ? '/api/pdf/extract-ai' : '/api/pdf/extract-bundle';
+
+    for (let i = 0; i < selectedFiles.length; i++) {
+      const f = selectedFiles[i];
+      setProgressLabel(`Mengunggah & mengekstrak ${i + 1}/${selectedFiles.length}: ${f.name}`);
+      const base64 = await readFileBase64(f.file);
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          mode === 'ai'
+            ? {
+                fileName: f.name,
+                fileBase64: base64,
+                docType: f.hint === 'rapbs' ? 'rapbs' : 'bku',
+              }
+            : {
+                files: [{ name: f.name, base64, hint: f.hint }],
+                groupByNoBukti,
+              }
+        ),
+      });
+      const data = await safeParseJsonResponse<ArkasExtractResult>(resp);
+      perFileResults.push(data);
+    }
+
+    return mergeArkasExtractResults(perFileResults);
+  };
+
   const runExtraction = async (mode: 'bundle' | 'ai') => {
     setError(null);
     setWarnings([]);
@@ -161,43 +214,41 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
     }
 
     setLoadingMode(mode);
+    setProgressLabel(null);
     try {
-      const endpoint = mode === 'ai' ? '/api/pdf/extract-ai' : '/api/pdf/extract-bundle';
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          files: selectedFiles.map((f) => ({
-            name: f.name,
-            base64: f.base64,
-            hint: f.hint,
-          })),
-          groupByNoBukti,
-        }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        throw new Error(data.error || 'Gagal mengekstrak data dari file PDF.');
+      if (mode === 'bundle') {
+        try {
+          // Extract directly in browser first — avoids network/proxy payload limits when many PDFs are uploaded
+          const localResult = await extractMultiplePdfsInBrowser(
+            selectedFiles.map((f) => ({
+              name: f.name,
+              file: f.file,
+              hint: f.hint,
+            })),
+            {
+              groupByNoBukti,
+              onProgress: (done, total, fileName) => {
+                setProgressLabel(`Mengekstrak ${Math.min(done + 1, total)}/${total}: ${fileName}`);
+              },
+            }
+          );
+          applyExtractResult(localResult);
+          return;
+        } catch {
+          // Fallback cleanly to per-file server extraction
+          const serverResult = await extractViaServerPerFile('bundle');
+          applyExtractResult(serverResult);
+          return;
+        }
       }
 
-      const nextPatch = (data.schoolPatch || {}) as Partial<SchoolProfile>;
-      setSchoolPatch(nextPatch);
-      setApplySchoolPatch(Object.keys(nextPatch).length > 0);
-      const summaries: BkuCashSummary[] = Array.isArray(data.bkuSummaries)
-        ? data.bkuSummaries
-        : data.bkuSummary
-          ? [data.bkuSummary]
-          : [];
-      setBkuSummaries(summaries);
-      setFileReports(Array.isArray(data.fileReports) ? data.fileReports : []);
-      setParsedTxs(data.transactions || []);
-      setParsedRapbs(data.rapbsItems || []);
-      setWarnings(data.warnings || []);
-      setReplaceExisting(selectedFiles.length > 1 || Object.keys(nextPatch).length > 0);
+      const aiResult = await extractViaServerPerFile('ai');
+      applyExtractResult(aiResult);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat membaca PDF.');
     } finally {
       setLoadingMode(null);
+      setProgressLabel(null);
     }
   };
 
@@ -453,6 +504,9 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
               <Sparkles className="h-4 w-4 text-teal-700" />
               {loadingMode === 'ai' ? 'Memproses via Gemini...' : 'Ekstrak Cerdas AI (PDF Scan)'}
             </button>
+            {progressLabel && (
+              <span className="text-xs font-medium text-teal-800">{progressLabel}</span>
+            )}
           </div>
         </section>
 

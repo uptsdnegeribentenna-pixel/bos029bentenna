@@ -13,10 +13,14 @@ import {
 } from 'lucide-react';
 import type { DigitalSignature, SpjDocumentPackage, UserRole } from '../types/bos';
 import {
+  extractKuitansiShortNumber,
   formatRupiah,
+  formatRupiahDot,
   formatTanggalIndonesia,
+  formatTanggalSlash,
   hariIndonesia,
   parseIsoDateParts,
+  splitKopDinasLines,
 } from '../utils/bosLogic';
 import { buildSpjPdf, type SpjDocType } from '../utils/pdfGenerator';
 
@@ -297,128 +301,239 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
         </div>
 
         {/* Printable A4 Sheet Preview */}
-        <article className="print-sheet rounded-xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10">
-          {/* Kop Surat */}
-          <header className="border-b-2 border-slate-900 pb-4 text-center">
-            <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
-              {selectedSpj.sekolah.kopDinas}
-            </p>
-            <h2 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 uppercase">
-              {selectedSpj.sekolah.namaSekolah}
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              {[
-                selectedSpj.sekolah.alamat,
-                selectedSpj.sekolah.kecamatan &&
-                !/kec\./i.test(selectedSpj.sekolah.alamat)
-                  ? `Kec. ${selectedSpj.sekolah.kecamatan}`
-                  : '',
-                selectedSpj.sekolah.kabupaten,
-                [selectedSpj.sekolah.provinsi, selectedSpj.sekolah.kodePos]
-                  .filter((x) => x && x !== '-')
-                  .join(' '),
-              ]
-                .filter((x) => x && x !== '-')
-                .join(', ')}
-            </p>
-            <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-              {[
-                `NPSN: ${selectedSpj.sekolah.npsn}`,
-                selectedSpj.sekolah.telepon && selectedSpj.sekolah.telepon !== '-'
-                  ? `Telp: ${selectedSpj.sekolah.telepon}`
-                  : '',
-                selectedSpj.sekolah.email && selectedSpj.sekolah.email !== '-'
-                  ? `Email: ${selectedSpj.sekolah.email}`
-                  : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          </header>
+        <article className="print-sheet rounded-xl border border-slate-200 bg-white p-8 shadow-sm sm:p-12">
+          {/* Kop Surat Resmi */}
+          {(() => {
+            const [kopLine1, kopLine2] = splitKopDinasLines(selectedSpj.sekolah);
+            const s = selectedSpj.sekolah;
+            const addrLine1 = [
+              s.alamat,
+              s.kecamatan && !/kec\./i.test(s.alamat) ? `Kecamatan ${s.kecamatan}` : '',
+            ]
+              .filter((x) => x && x !== '-')
+              .join(', ');
+            const addrLine2 = [
+              s.kabupaten,
+              s.provinsi,
+              s.kodePos && s.kodePos !== '-' ? `Kode Pos : ${s.kodePos}` : '',
+            ]
+              .filter((x) => x && x !== '-')
+              .join(', ');
+            return (
+              <header className="pb-1 text-slate-950">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center">
+                    {s.logoKiri && (
+                      <img
+                        src={s.logoKiri}
+                        alt="Logo Pemerintah Daerah"
+                        className="max-h-16 max-w-16 object-contain"
+                      />
+                    )}
+                  </div>
+                  <div className="flex-1 text-center leading-tight">
+                    <p className="text-[13px] font-medium tracking-wide uppercase">
+                      {kopLine1}
+                    </p>
+                    <p className="text-[13px] font-medium tracking-wide uppercase">
+                      {kopLine2}
+                    </p>
+                    <h2 className="mt-0.5 text-lg font-extrabold tracking-tight uppercase">
+                      {s.namaSekolah}
+                    </h2>
+                    {addrLine1 && (
+                      <p className="mt-0.5 text-[11px] text-slate-800">
+                        Alamat : {addrLine1}
+                      </p>
+                    )}
+                    {addrLine2 && (
+                      <p className="text-[11px] text-slate-800">{addrLine2}</p>
+                    )}
+                  </div>
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center">
+                    {s.logoKanan && (
+                      <img
+                        src={s.logoKanan}
+                        alt="Logo Sekolah"
+                        className="max-h-16 max-w-16 object-contain"
+                      />
+                    )}
+                  </div>
+                </div>
+                <div className="mt-2.5 border-t-[2.5px] border-slate-950 pt-[2px]">
+                  <div className="border-t border-slate-950" />
+                </div>
+              </header>
+            );
+          })()}
 
           {activeDocTab === 'kuitansi' && (
-            <div className="mt-6 space-y-6">
+            <div className="mt-6 text-slate-950">
               <div className="text-center">
-                <h3 className="text-lg font-bold tracking-wide text-slate-900 underline underline-offset-4">
-                  KUITANSI / TANDA BUKTI PEMBAYARAN
+                <h3 className="text-lg font-bold tracking-[0.28em] text-slate-950">
+                  KUITANSI
                 </h3>
-                <p className="mt-1 font-mono text-xs text-slate-600">
-                  Nomor: {selectedSpj.nomorKuitansi} · No. BKU: {selectedSpj.noBuktiBku} · Kode Rek:{' '}
-                  {selectedSpj.kodeRekening}
-                </p>
               </div>
 
-              <div className="rounded-lg border border-slate-300 p-5 text-sm">
-                <dl className="space-y-3">
-                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-4">
-                    <dt className="text-slate-600">Sudah Terima Dari</dt>
-                    <dd className="font-semibold text-slate-900 sm:col-span-3">
-                      : Bendahara Dana BOS {selectedSpj.sekolah.namaSekolah}
-                    </dd>
-                  </div>
-                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-4">
-                    <dt className="text-slate-600">Uang Sejumlah</dt>
-                    <dd className="rounded bg-slate-100 px-3 py-1.5 font-semibold italic text-slate-900 sm:col-span-3">
-                      {selectedSpj.terbilang}
-                    </dd>
-                  </div>
-                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-4">
-                    <dt className="text-slate-600">Untuk Pembayaran</dt>
-                    <dd className="text-slate-900 sm:col-span-3">
-                      : {selectedSpj.uraianKegiatan} (Kegiatan {selectedSpj.kodeKegiatan})
-                    </dd>
-                  </div>
-                </dl>
+              {/* Blok Metadata Kuitansi (Kiri Atas) */}
+              <div className="mt-6 w-full max-w-xs text-[13px] leading-snug">
+                <div className="grid grid-cols-[132px_12px_1fr] py-0.5">
+                  <span>Nomor</span>
+                  <span>:</span>
+                  <span className="font-mono">
+                    {extractKuitansiShortNumber(selectedSpj.nomorKuitansi, selectedSpj.noBuktiBku)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-[132px_12px_1fr] py-0.5">
+                  <span>Tahun Anggaran</span>
+                  <span>:</span>
+                  <span>{selectedSpj.sekolah.tahunAnggaran}</span>
+                </div>
+                <div className="grid grid-cols-[132px_12px_1fr] py-0.5">
+                  <span>Nomor Bukti</span>
+                  <span>:</span>
+                  <span className="font-mono">{selectedSpj.noBuktiBku}</span>
+                </div>
+                <div className="grid grid-cols-[132px_12px_1fr] py-0.5">
+                  <span>Kode Rekening</span>
+                  <span>:</span>
+                  <span className="font-mono">{selectedSpj.kodeRekening}</span>
+                </div>
+                <div className="mt-1.5 border-b border-dashed border-slate-800" />
+              </div>
 
-                <div className="mt-5 grid grid-cols-1 gap-3 border-t border-slate-200 pt-4 sm:grid-cols-3">
-                  <div>
-                    <span className="text-xs text-slate-500">Jumlah Bruto</span>
-                    <p className="font-mono text-base font-bold tabular-nums text-slate-900">
-                      {formatRupiah(selectedSpj.jumlahBruto)}
-                    </p>
+              {/* Rincian Pembayaran dengan Garis Putus-putus */}
+              <div className="mt-6 space-y-3.5 text-[13px] leading-relaxed">
+                <div className="grid grid-cols-[164px_14px_1fr] items-start">
+                  <span>Telah terima dari</span>
+                  <span>:</span>
+                  <div className="border-b border-dashed border-slate-800 pb-0.5">
+                    Bendahara BOS {selectedSpj.sekolah.namaSekolah}
                   </div>
-                  <div>
-                    <span className="text-xs text-slate-500">Potongan Pajak (PPN / PPh)</span>
-                    <p className="font-mono text-sm font-medium tabular-nums text-slate-700">
+                </div>
+                <div className="grid grid-cols-[164px_14px_1fr] items-start">
+                  <span>Uang sejumlah</span>
+                  <span>:</span>
+                  <div className="border-b border-dashed border-slate-800 pb-0.5 font-bold italic">
+                    {selectedSpj.terbilang}
+                  </div>
+                </div>
+                <div className="grid grid-cols-[164px_14px_1fr] items-start">
+                  <span>Untuk Pembayaran</span>
+                  <span>:</span>
+                  <div className="border-b border-dashed border-slate-800 pb-1">
+                    {selectedSpj.uraianKegiatan}
+                  </div>
+                </div>
+              </div>
+
+              {/* Kotak Jajar Genjang Nominal Rupiah */}
+              <div className="mt-6 flex items-center text-[13px]">
+                <span className="w-[100px] shrink-0">Terbilang</span>
+                <span className="w-[18px] shrink-0">:</span>
+                <div className="ml-1 inline-block -skew-x-12 border-[1.5px] border-slate-950 px-7 py-1.5">
+                  <span className="inline-block skew-x-12 text-base font-bold italic tabular-nums text-slate-950">
+                    {formatRupiahDot(selectedSpj.jumlahBruto)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Blok Tanda Tangan 3 Kolom */}
+              <div className="mt-10 grid grid-cols-1 gap-6 text-[13px] sm:grid-cols-3">
+                {/* Kolom 1: Kepala Sekolah / Kepala UPT */}
+                <div className="sm:pt-6">
+                  <p>Setuju bayar</p>
+                  <p>
+                    {/UPT/i.test(selectedSpj.sekolah.namaSekolah)
+                      ? 'Kepala UPT,'
+                      : 'Kepala Sekolah,'}
+                  </p>
+                  <div className="my-2 flex h-16 items-center">
+                    {selectedSpj.signatures.kepalaSekolah?.signatureDataUrl ? (
+                      <img
+                        src={selectedSpj.signatures.kepalaSekolah.signatureDataUrl}
+                        alt={`Tanda tangan ${selectedSpj.sekolah.namaKepalaSekolah}`}
+                        className="max-h-14 max-w-[140px] object-contain"
+                      />
+                    ) : null}
+                  </div>
+                  <p className="inline-block border-b border-slate-950 font-bold">
+                    {selectedSpj.sekolah.namaKepalaSekolah}
+                  </p>
+                  <p className="mt-0.5 text-xs">
+                    NIP. {selectedSpj.sekolah.nipKepalaSekolah}
+                  </p>
+                </div>
+
+                {/* Kolom 2: Bendahara BOSP */}
+                <div className="sm:pt-6">
+                  <p>Lunas Bayar : {formatTanggalSlash(selectedSpj.tanggalKuitansi)}</p>
+                  <p>Bendahara BOSP,</p>
+                  <div className="my-2 flex h-16 items-center">
+                    {selectedSpj.signatures.bendahara?.signatureDataUrl ? (
+                      <img
+                        src={selectedSpj.signatures.bendahara.signatureDataUrl}
+                        alt={`Tanda tangan ${selectedSpj.sekolah.namaBendahara}`}
+                        className="max-h-14 max-w-[140px] object-contain"
+                      />
+                    ) : null}
+                  </div>
+                  <p className="inline-block border-b border-slate-950 font-bold">
+                    {selectedSpj.sekolah.namaBendahara}
+                  </p>
+                  <p className="mt-0.5 text-xs">NIP. {selectedSpj.sekolah.nipBendahara}</p>
+                </div>
+
+                {/* Kolom 3: Yang Menerima */}
+                <div>
+                  <p className="mb-1">
+                    {(
+                      selectedSpj.sekolah.kecamatan ||
+                      selectedSpj.sekolah.kabupaten.replace(/^Kab\.\s*/i, '')
+                    ).replace(/^(Kecamatan|Kec\.)\s+/i, '')}
+                    , {formatTanggalSlash(selectedSpj.tanggalKuitansi)}
+                  </p>
+                  <p className="mt-4">Yang Menerima,</p>
+                  <div className="my-2 flex h-16 items-center">
+                    {selectedSpj.signatures.penyedia?.signatureDataUrl ? (
+                      <img
+                        src={selectedSpj.signatures.penyedia.signatureDataUrl}
+                        alt={`Tanda tangan ${selectedSpj.penerima}`}
+                        className="max-h-14 max-w-[140px] object-contain"
+                      />
+                    ) : null}
+                  </div>
+                  <p className="w-44 border-b border-dashed border-slate-800 pb-0.5 text-xs font-semibold text-slate-900">
+                    {selectedSpj.penerima}
+                  </p>
+                </div>
+              </div>
+
+              {/* Catatan Ringkas Pajak & Verifikasi TTE (tidak mengganggu tata letak utama) */}
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 text-[10px] text-slate-500">
+                <div className="space-y-0.5 font-mono">
+                  <p>
+                    TTE: {selectedSpj.documentHash} · {selectedSpj.nomorKuitansi}
+                  </p>
+                  {selectedSpj.ppn + selectedSpj.pph21 + selectedSpj.pph22 + selectedSpj.pph23 > 0 && (
+                    <p>
+                      Potongan Pajak:{' '}
                       {formatRupiah(
                         selectedSpj.ppn +
                           selectedSpj.pph21 +
                           selectedSpj.pph22 +
                           selectedSpj.pph23
-                      )}
+                      )}{' '}
+                      · Netto: {formatRupiah(selectedSpj.jumlahNetto)}
                     </p>
-                  </div>
-                  <div>
-                    <span className="text-xs text-slate-500">Dibayar Netto</span>
-                    <p className="font-mono text-base font-bold tabular-nums text-teal-800">
-                      {formatRupiah(selectedSpj.jumlahNetto)}
-                    </p>
-                  </div>
+                  )}
                 </div>
-              </div>
-
-              <p className="text-right text-xs text-slate-700">
-                {selectedSpj.sekolah.kabupaten}, {formatTanggalIndonesia(selectedSpj.tanggalKuitansi)}
-              </p>
-
-              <div className="grid grid-cols-1 gap-6 pt-2 sm:grid-cols-3">
-                {renderSignatureSlot(
-                  'Mengetahui, Kepala Sekolah',
-                  selectedSpj.sekolah.namaKepalaSekolah,
-                  selectedSpj.sekolah.nipKepalaSekolah,
-                  selectedSpj.signatures.kepalaSekolah
-                )}
-                {renderSignatureSlot(
-                  'Lunas Dibayar, Bendahara BOS',
-                  selectedSpj.sekolah.namaBendahara,
-                  selectedSpj.sekolah.nipBendahara,
-                  selectedSpj.signatures.bendahara
-                )}
-                {renderSignatureSlot(
-                  'Yang Menerima,',
-                  selectedSpj.penerima,
-                  '-',
-                  selectedSpj.signatures.penyedia
+                {qrUrl && (
+                  <img
+                    src={qrUrl}
+                    alt="QR Verifikasi Kuitansi"
+                    className="h-11 w-11 border border-slate-200 p-0.5"
+                  />
                 )}
               </div>
             </div>
@@ -639,29 +754,31 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
             </div>
           )}
 
-          {/* QR TTE Footer Seal */}
-          <footer className="mt-8 flex items-center gap-4 border-t border-slate-200 pt-4">
-            {qrUrl && (
-              <img
-                src={qrUrl}
-                alt="QR Code Verifikasi TTE"
-                className="h-16 w-16 shrink-0 rounded border border-slate-200 p-0.5"
-              />
-            )}
-            <div className="text-xs text-slate-600">
-              <p className="flex items-center gap-1.5 font-semibold text-slate-900">
-                <ShieldCheck className="h-4 w-4 text-teal-700" />
-                Segel Verifikasi Elektronik (TTE) SI-BOS
-              </p>
-              <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                Sidik Dokumen: {selectedSpj.documentHash} · Kegiatan: {selectedSpj.kodeKegiatan} · Rekening:{' '}
-                {selectedSpj.kodeRekening}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                Dokumen dicetak otomatis dari Buku Kas Umum &amp; RAPBS terverifikasi.
-              </p>
-            </div>
-          </footer>
+          {/* QR TTE Footer Seal for BAST & Nota Pesanan */}
+          {activeDocTab !== 'kuitansi' && (
+            <footer className="mt-8 flex items-center gap-4 border-t border-slate-200 pt-4">
+              {qrUrl && (
+                <img
+                  src={qrUrl}
+                  alt="QR Code Verifikasi TTE"
+                  className="h-16 w-16 shrink-0 rounded border border-slate-200 p-0.5"
+                />
+              )}
+              <div className="text-xs text-slate-600">
+                <p className="flex items-center gap-1.5 font-semibold text-slate-900">
+                  <ShieldCheck className="h-4 w-4 text-teal-700" />
+                  Segel Verifikasi Elektronik (TTE) SI-BOS
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                  Sidik Dokumen: {selectedSpj.documentHash} · Kegiatan: {selectedSpj.kodeKegiatan} · Rekening:{' '}
+                  {selectedSpj.kodeRekening}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Dokumen dicetak otomatis dari Buku Kas Umum &amp; RAPBS terverifikasi.
+                </p>
+              </div>
+            </footer>
+          )}
         </article>
       </section>
     </div>
