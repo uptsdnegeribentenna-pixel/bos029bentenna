@@ -1,11 +1,30 @@
-import React from 'react';
-import { WifiOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { WifiOff, X } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
+
+const OFFLINE_TOAST_DURATION_MS = 4000;
 
 export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
+  const [visible, setVisible] = useState(!isOnline);
 
-  if (isOnline) return null;
+  useEffect(() => {
+    if (isOnline) {
+      setVisible(false);
+      return;
+    }
+
+    setVisible(true);
+    const timer = window.setTimeout(() => {
+      setVisible(false);
+    }, OFFLINE_TOAST_DURATION_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isOnline]);
+
+  if (!visible) return null;
 
   return (
     <div
@@ -15,6 +34,15 @@ export const OfflineIndicator: React.FC = () => {
     >
       <WifiOff className="h-3.5 w-3.5 shrink-0" />
       <span>Mode Offline — Data tersimpan otomatis di database lokal perangkat.</span>
+      <button
+        type="button"
+        onClick={() => setVisible(false)}
+        aria-label="Tutup notifikasi offline"
+        className="ml-1 rounded p-0.5 text-white/80 hover:bg-amber-700 hover:text-white"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
     </div>
   );
 };
+

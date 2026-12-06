@@ -8,16 +8,6 @@ import type {
 } from '../types/bos';
 import { computeDocumentFingerprint, terbilang } from '../utils/bosLogic';
 
-// Minimal crisp handwritten SVG signature encoded as data URL for realistic demo seed
-function makeSignatureSvgDataUrl(name: string, color = '#0f172a'): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80" viewBox="0 0 240 80">
-    <path d="M22 54 C 34 18, 52 18, 48 50 C 46 62, 66 28, 82 36 C 95 42, 86 58, 108 46 C 128 36, 146 24, 162 44 C 172 56, 194 34, 218 42" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M30 64 Q 115 58 205 62" fill="none" stroke="${color}" stroke-width="1.4" stroke-linecap="round" opacity="0.75"/>
-    <text x="120" y="75" font-family="sans-serif" font-size="8" fill="#64748b" text-anchor="middle">${name}</text>
-  </svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 export const defaultSchoolProfile: SchoolProfile = {
   namaSekolah: 'UPT SD NEGERI 029 BENTENNA',
   npsn: '40307113',
@@ -40,8 +30,6 @@ export const defaultSchoolProfile: SchoolProfile = {
   nipBendahara: '198508202025212035',
   namaPengurusBarang: 'Silviah, SE.',
   nipPengurusBarang: '198508202025212035',
-  ttdKepalaSekolah: makeSignatureSvgDataUrl('Yanto Priyatmo', '#0f172a'),
-  ttdBendahara: makeSignatureSvgDataUrl('Silviah', '#0f766e'),
 };
 
 export const seedRapbs: RapbsItem[] = [
@@ -266,9 +254,7 @@ function buildSeedSpj(
   tx: BkuTransaction,
   id: string,
   seq: number,
-  status: SpjDocumentPackage['status'],
-  withBendaharaSig: boolean,
-  withKepalaSig: boolean
+  status: SpjDocumentPackage['status']
 ): SpjDocumentPackage {
   const nums = {
     nomorNotaPesanan: `NP/${String(seq).padStart(3, '0')}/BOS/II/2026`,
@@ -309,47 +295,18 @@ function buildSeedSpj(
     jumlahNetto: tx.jumlahNetto,
     terbilang: terbilang(tx.jumlahBruto),
     status,
-    signatures: {
-      ...(withBendaharaSig
-        ? {
-            bendahara: {
-              role: 'bendahara',
-              namaPenandatangan: defaultSchoolProfile.namaBendahara,
-              nip: defaultSchoolProfile.nipBendahara,
-              jabatan: 'Bendahara Dana BOS',
-              signatureDataUrl: defaultSchoolProfile.ttdBendahara!,
-              signedAt: '2026-02-12T09:15:00.000Z',
-              certificateHash: `${hash}-BND`,
-              verificationCode: `VER-${seq}-BND`,
-            },
-          }
-        : {}),
-      ...(withKepalaSig
-        ? {
-            kepalaSekolah: {
-              role: 'kepala_sekolah',
-              namaPenandatangan: defaultSchoolProfile.namaKepalaSekolah,
-              nip: defaultSchoolProfile.nipKepalaSekolah,
-              jabatan: 'Kepala Sekolah',
-              signatureDataUrl: defaultSchoolProfile.ttdKepalaSekolah!,
-              signedAt: '2026-02-12T11:30:00.000Z',
-              certificateHash: `${hash}-KS`,
-              verificationCode: `VER-${seq}-KS`,
-            },
-          }
-        : {}),
-    },
+    signatures: {},
     createdAt: '2026-02-12T09:00:00.000Z',
     updatedAt: '2026-02-12T11:30:00.000Z',
-    pdfSavedAt: withKepalaSig ? '2026-02-12T11:31:00.000Z' : undefined,
+    pdfSavedAt: status === 'terverifikasi' ? '2026-02-12T11:31:00.000Z' : undefined,
     documentHash: hash,
   };
 }
 
 export const seedSpjPackages: SpjDocumentPackage[] = [
-  buildSeedSpj(seedTransactions[0], 'spj-001', 1, 'terverifikasi', true, true),
-  buildSeedSpj(seedTransactions[1], 'spj-002', 2, 'menunggu_verifikasi', true, false),
-  buildSeedSpj(seedTransactions[2], 'spj-003', 3, 'draft', false, false),
+  buildSeedSpj(seedTransactions[0], 'spj-001', 1, 'terverifikasi'),
+  buildSeedSpj(seedTransactions[1], 'spj-002', 2, 'draft'),
+  buildSeedSpj(seedTransactions[2], 'spj-003', 3, 'draft'),
 ];
 
 export const seedNotifications: VerificationNotification[] = [
@@ -357,12 +314,12 @@ export const seedNotifications: VerificationNotification[] = [
     id: 'notif-1',
     spjId: 'spj-001',
     nomorKuitansi: 'BKU-001/BOS/II/2026',
-    judul: 'SPJ Disetujui & Terverifikasi',
+    judul: 'Paket SPJ Siap Cetak PDF',
     pesan:
-      'Paket SPJ Kuitansi, BAST, dan Nota Pesanan BKU-001 telah ditandatangani secara digital oleh Kepala Sekolah dan siap cetak PDF.',
+      'Paket SPJ Kuitansi, BAST, Nota Pesanan, dan Faktur Belanja BKU-001 telah tersusun dan siap dicetak.',
     status: 'terverifikasi',
-    actorName: defaultSchoolProfile.namaKepalaSekolah,
-    actorRole: 'kepala_sekolah',
+    actorName: defaultSchoolProfile.namaBendahara,
+    actorRole: 'bendahara',
     createdAt: '2026-02-12T11:30:00.000Z',
     read: false,
   },
@@ -370,10 +327,10 @@ export const seedNotifications: VerificationNotification[] = [
     id: 'notif-2',
     spjId: 'spj-002',
     nomorKuitansi: 'BKU-002/BOS/II/2026',
-    judul: 'Menunggu Verifikasi Kepala Sekolah',
+    judul: 'Paket SPJ Baru Dibuat',
     pesan:
-      'Bendahara telah menandatangani dan mengajukan paket SPJ BKU-002 (Pengadaan Buku Kurikulum Merdeka) untuk verifikasi TTE.',
-    status: 'menunggu_verifikasi',
+      'Paket SPJ BKU-002 (Pengadaan Buku Kurikulum Merdeka) telah dibuat otomatis dan siap dicetak.',
+    status: 'draft',
     actorName: defaultSchoolProfile.namaBendahara,
     actorRole: 'bendahara',
     createdAt: '2026-02-24T10:05:00.000Z',

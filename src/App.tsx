@@ -16,7 +16,6 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { OverviewDashboard } from './components/OverviewDashboard';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SchoolSettings } from './components/SchoolSettings';
-import { SignaturePadModal } from './components/SignaturePadModal';
 import { SpjDocumentPreview } from './components/SpjDocumentPreview';
 import { TransactionsLedger } from './components/TransactionsLedger';
 import { createInitialAppState, defaultSchoolProfile } from './data/seedData';
@@ -35,7 +34,6 @@ import {
   applyImportCommitToState,
   applySavePdfArchiveToState,
   applySaveSchoolToState,
-  applySignSpjToState,
   applyUpdateTransactionToState,
   loadLocalState,
   saveLocalState,
@@ -60,7 +58,7 @@ const NAV_ITEMS: Array<{ id: ActiveView; label: string; icon: React.ReactNode }>
   { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard className="h-4 w-4" /> },
   { id: 'ledger', label: 'Buku Kas & SPJ', icon: <BookOpen className="h-4 w-4" /> },
   { id: 'importer', label: 'Impor BKU/RAPBS', icon: <FileUp className="h-4 w-4" /> },
-  { id: 'documents', label: 'Dokumen & TTE', icon: <FileCheck2 className="h-4 w-4" /> },
+  { id: 'documents', label: 'Dokumen SPJ', icon: <FileCheck2 className="h-4 w-4" /> },
   { id: 'settings', label: 'Pengaturan', icon: <Settings className="h-4 w-4" /> },
 ];
 
@@ -68,7 +66,7 @@ const VIEW_TITLES: Record<ActiveView, string> = {
   overview: 'Ringkasan Pelaporan Dana BOS',
   ledger: 'Buku Kas Umum & Generator SPJ',
   importer: 'Impor Otomatis BKU & RAPBS (PDF)',
-  documents: 'Kuitansi, BAST, Nota Pesanan & TTE',
+  documents: 'Kuitansi, BAST, Nota Pesanan & Faktur',
   settings: 'Identitas Sekolah & Penandatangan',
 };
 
@@ -83,9 +81,8 @@ export default function App() {
   const [notifications, setNotifications] = useState<VerificationNotification[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [activeRole, setActiveRole] = useState<UserRole>('bendahara');
+  const [activeRole] = useState<UserRole>('bendahara');
   const [selectedSpjId, setSelectedSpjId] = useState<string | null>(null);
-  const [signingSpj, setSigningSpj] = useState<SpjDocumentPackage | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [liveToast, setLiveToast] = useState<VerificationNotification | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
@@ -436,36 +433,6 @@ export default function App() {
     showToast(res.notification);
   };
 
-  const handleSignSpj = async (payload: {
-    role: UserRole | 'penyedia';
-    namaPenandatangan: string;
-    nip: string;
-    jabatan: string;
-    signatureDataUrl: string;
-    action: 'sign_only' | 'submit' | 'approve' | 'reject';
-    catatanRevisi?: string;
-  }) => {
-    if (!signingSpj) return;
-    if (serverAvailable) {
-      try {
-        const resp = await fetch(`/api/spj/${signingSpj.id}/sign`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        await safeParseJsonResponse(resp);
-        await fetchInitialState();
-        return;
-      } catch (err) {
-        if (!isApiUnavailableError(err)) throw err;
-        setServerAvailable(false);
-      }
-    }
-    const res = applySignSpjToState(stateRef.current, signingSpj.id, payload);
-    applyAppState(res.nextState);
-    if (res.notification) showToast(res.notification);
-  };
-
   const handleSavePdfArchive = async (
     spjId: string,
     pdfBase64: string,
@@ -610,26 +577,6 @@ export default function App() {
               );
             })}
           </nav>
-
-          {/* Role Switcher inside sidebar footer */}
-          <div className="border-t border-slate-800 p-4">
-            <label
-              htmlFor="role-switcher-desktop"
-              className="mb-1.5 block text-[11px] font-medium text-slate-400"
-            >
-              Peran Aktif Verifikasi
-            </label>
-            <select
-              id="role-switcher-desktop"
-              value={activeRole}
-              onChange={(e) => setActiveRole(e.target.value as UserRole)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-100 focus:border-teal-500 focus:outline-none"
-            >
-              <option value="bendahara">Bendahara BOS</option>
-              <option value="kepala_sekolah">Kepala Sekolah</option>
-              <option value="verifikator">Verifikator Dinas</option>
-            </select>
-          </div>
         </aside>
 
         {/* Mobile Drawer Navigation */}
@@ -668,24 +615,6 @@ export default function App() {
                   </button>
                 ))}
               </nav>
-              <div className="border-t border-slate-800 p-4">
-                <label
-                  htmlFor="role-switcher-mobile"
-                  className="mb-1.5 block text-[11px] font-medium text-slate-400"
-                >
-                  Peran Aktif
-                </label>
-                <select
-                  id="role-switcher-mobile"
-                  value={activeRole}
-                  onChange={(e) => setActiveRole(e.target.value as UserRole)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white"
-                >
-                  <option value="bendahara">Bendahara BOS</option>
-                  <option value="kepala_sekolah">Kepala Sekolah</option>
-                  <option value="verifikator">Verifikator Dinas</option>
-                </select>
-              </div>
             </aside>
           </div>
         )}
@@ -765,7 +694,6 @@ export default function App() {
                       spjPackages={spjPackages}
                       notifications={notifications}
                       onNavigate={navigateTo}
-                      onOpenSignModal={(spj) => setSigningSpj(spj)}
                     />
                   )}
                   {activeView === 'ledger' && (
@@ -794,8 +722,6 @@ export default function App() {
                       spjList={spjPackages}
                       selectedSpjId={selectedSpjId}
                       onSelectSpj={setSelectedSpjId}
-                      activeRole={activeRole}
-                      onOpenSignModal={(spj) => setSigningSpj(spj)}
                       onSavePdfArchive={handleSavePdfArchive}
                     />
                   )}
@@ -823,16 +749,6 @@ export default function App() {
         </div>
       </div>
 
-      {/* Digital Signature Modal */}
-      {signingSpj && (
-        <SignaturePadModal
-          spj={signingSpj}
-          activeRole={activeRole}
-          onClose={() => setSigningSpj(null)}
-          onSubmitSignature={handleSignSpj}
-        />
-      )}
-
       {/* Real-Time Notification Drawer */}
       <NotificationDrawer
         open={notifOpen}
@@ -844,7 +760,7 @@ export default function App() {
       />
 
       {/* Live Real-Time Toast Banner */}
-      {liveToast && !signingSpj && !notifOpen && (
+      {liveToast && !notifOpen && (
         <div
           role="status"
           aria-live="polite"

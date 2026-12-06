@@ -1,6 +1,5 @@
 import { jsPDF } from 'jspdf';
-import QRCode from 'qrcode';
-import type { DigitalSignature, FakturFormat, SpjDocumentPackage } from '../types/bos';
+import type { FakturFormat, SpjDocumentPackage } from '../types/bos';
 import {
   extractKuitansiShortNumber,
   formatRupiah,
@@ -45,32 +44,6 @@ async function dataUrlToPng(dataUrl: string, width = 260, height = 90): Promise<
     };
     img.onerror = () => resolve(null);
     img.src = dataUrl;
-  });
-}
-
-async function generateVerificationQr(spj: SpjDocumentPackage, docKind: string): Promise<string> {
-  const payload = JSON.stringify({
-    app: 'SI-BOS',
-    doc: docKind,
-    no:
-      docKind === 'NOTA_PESANAN'
-        ? spj.nomorNotaPesanan
-        : docKind === 'FAKTUR_BELANJA' ||
-            docKind === 'DAFTAR_HONORARIUM' ||
-            docKind === 'DAFTAR_SPPD'
-          ? resolveNomorFaktur(spj)
-          : docKind === 'BAST'
-            ? spj.nomorBast
-            : spj.nomorKuitansi,
-    hash: spj.documentHash,
-    status: spj.status,
-    sekolah: spj.sekolah.npsn,
-    nilai: spj.jumlahBruto,
-  });
-  return QRCode.toDataURL(payload, {
-    width: 140,
-    margin: 1,
-    color: { dark: '#0f172a', light: '#ffffff' },
   });
 }
 
@@ -236,31 +209,19 @@ function drawItemsTable(
   return y + 11;
 }
 
-async function drawSignatureBlock(
+function drawSignatureBlock(
   doc: jsPDF,
   x: number,
   y: number,
   width: number,
   title: string,
   name: string,
-  nip: string,
-  sig?: DigitalSignature
+  nip: string
 ) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.2);
   doc.setTextColor(15, 23, 42);
   doc.text(title, x + width / 2, y, { align: 'center' });
-
-  if (sig?.signatureDataUrl) {
-    const png = await dataUrlToPng(sig.signatureDataUrl);
-    if (png) {
-      doc.addImage(png, 'PNG', x + (width - 38) / 2, y + 3, 38, 15);
-    }
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.5);
-    doc.setTextColor(13, 148, 136);
-    doc.text(`TTE: ${sig.verificationCode}`, x + width / 2, y + 20.5, { align: 'center' });
-  }
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.2);
@@ -275,47 +236,6 @@ async function drawSignatureBlock(
   doc.text(nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia', x + width / 2, y + 30.5, {
     align: 'center',
   });
-}
-
-async function drawTteFooter(
-  doc: jsPDF,
-  spj: SpjDocumentPackage,
-  qrDataUrl: string,
-  docLabel: string
-) {
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const leftX = PDF_MARGIN_MM;
-  const rightX = pageWidth - PDF_MARGIN_MM;
-  const qrSize = 16;
-  const y = pageHeight - PDF_MARGIN_MM - qrSize;
-
-  doc.setDrawColor(226, 232, 240);
-  doc.line(leftX, y - 2.5, rightX, y - 2.5);
-  doc.addImage(qrDataUrl, 'PNG', leftX, y, qrSize, qrSize);
-
-  const textX = leftX + qrSize + 3;
-  const maxTextW = rightX - textX;
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`Verifikasi Tanda Tangan Digital (${docLabel})`, textX, y + 3.8);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.8);
-  doc.setTextColor(71, 85, 105);
-  doc.text(
-    `Sidik Dokumen: ${spj.documentHash}  |  Kode Kegiatan: ${spj.kodeKegiatan}  |  Rekening: ${spj.kodeRekening}`,
-    textX,
-    y + 8.5,
-    { maxWidth: maxTextW }
-  );
-  doc.text(
-    `Status Verifikasi: ${spj.status === 'terverifikasi' ? 'TERVERIFIKASI & SAH DICETAK' : spj.status.toUpperCase()}`,
-    textX,
-    y + 13
-  );
 }
 
 async function renderNotaPesananPage(doc: jsPDF, spj: SpjDocumentPackage) {
@@ -372,34 +292,29 @@ async function renderNotaPesananPage(doc: jsPDF, spj: SpjDocumentPackage) {
   );
 
   y += 12;
-  if (y + 34 > pageHeight - PDF_MARGIN_MM - 20) {
+  if (y + 34 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage('a4', 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
 
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     leftX,
     y,
     68,
     'Pemesan / Kepala Sekolah,',
     spj.sekolah.namaKepalaSekolah,
-    spj.sekolah.nipKepalaSekolah,
-    spj.signatures.kepalaSekolah
+    spj.sekolah.nipKepalaSekolah
   );
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     rightX - 68,
     y,
     68,
     'Bendahara Dana BOS,',
     spj.sekolah.namaBendahara,
-    spj.sekolah.nipBendahara,
-    spj.signatures.bendahara
+    spj.sekolah.nipBendahara
   );
-
-  const qr = await generateVerificationQr(spj, 'NOTA_PESANAN');
-  await drawTteFooter(doc, spj, qr, 'Nota Pesanan');
 }
 
 async function renderBastPage(doc: jsPDF, spj: SpjDocumentPackage) {
@@ -475,46 +390,40 @@ async function renderBastPage(doc: jsPDF, spj: SpjDocumentPackage) {
   );
 
   y += 10.5;
-  if (y + 34 > pageHeight - PDF_MARGIN_MM - 20) {
+  if (y + 34 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage('a4', 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
 
   const colW = 51;
   const colGap = (contentWidth - colW * 3) / 2;
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     leftX,
     y,
     colW,
     'PIHAK PERTAMA (Penyedia),',
     spj.penerima,
-    '-',
-    spj.signatures.penyedia
+    '-'
   );
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     leftX + colW + colGap,
     y,
     colW,
     'PIHAK KEDUA (Penerima),',
     spj.sekolah.namaPengurusBarang,
-    spj.sekolah.nipPengurusBarang,
-    spj.signatures.bendahara
+    spj.sekolah.nipPengurusBarang
   );
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     rightX - colW,
     y,
     colW,
     'Mengetahui, Kepala Sekolah',
     spj.sekolah.namaKepalaSekolah,
-    spj.sekolah.nipKepalaSekolah,
-    spj.signatures.kepalaSekolah
+    spj.sekolah.nipKepalaSekolah
   );
-
-  const qr = await generateVerificationQr(spj, 'BAST');
-  await drawTteFooter(doc, spj, qr, 'BAST');
 }
 
 function drawDashedLine(doc: jsPDF, x1: number, y: number, x2: number) {
@@ -643,21 +552,6 @@ async function renderKuitansiPage(doc: jsPDF, spj: SpjDocumentPackage) {
 
   doc.text('Yang Menerima,', col3X, y + 4.5);
 
-  // Render embedded digital signatures if present
-  const sigTopY = y + 6.5;
-  if (spj.signatures.kepalaSekolah?.signatureDataUrl) {
-    const img = await dataUrlToPng(spj.signatures.kepalaSekolah.signatureDataUrl);
-    if (img) doc.addImage(img, 'PNG', col1X, sigTopY, 36, 14);
-  }
-  if (spj.signatures.bendahara?.signatureDataUrl) {
-    const img = await dataUrlToPng(spj.signatures.bendahara.signatureDataUrl);
-    if (img) doc.addImage(img, 'PNG', col2X, sigTopY, 36, 14);
-  }
-  if (spj.signatures.penyedia?.signatureDataUrl) {
-    const img = await dataUrlToPng(spj.signatures.penyedia.signatureDataUrl);
-    if (img) doc.addImage(img, 'PNG', col3X, sigTopY, 36, 14);
-  }
-
   const nameY = y + 25.5;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
@@ -687,9 +581,6 @@ async function renderKuitansiPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setFontSize(8);
   doc.text(`NIP. ${s.nipKepalaSekolah}`, col1X, nameY + 4.8);
   doc.text(`NIP. ${s.nipBendahara}`, col2X, nameY + 4.8);
-
-  const qr = await generateVerificationQr(spj, 'KUITANSI');
-  await drawTteFooter(doc, spj, qr, 'Kuitansi');
 }
 
 async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
@@ -860,34 +751,29 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   });
 
   y += Math.max(summaryH, 18) + 12;
-  if (y + 34 > pageHeight - PDF_MARGIN_MM - 20) {
+  if (y + 34 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage('a4', 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
 
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     leftX,
     y,
     68,
     'Penerima / Bendahara BOSP,',
     spj.sekolah.namaBendahara,
-    spj.sekolah.nipBendahara,
-    spj.signatures.bendahara
+    spj.sekolah.nipBendahara
   );
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     rightX - 68,
     y,
     68,
     'Hormat Kami / Penyedia,',
     spj.penerima,
-    '-',
-    spj.signatures.penyedia
+    '-'
   );
-
-  const qr = await generateVerificationQr(spj, 'FAKTUR_BELANJA');
-  await drawTteFooter(doc, spj, qr, 'Faktur Belanja');
 }
 
 async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
@@ -897,7 +783,7 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_MM;
   const contentWidth = rightX - leftX; // 159.2 mm
-  const maxContentBottomY = pageHeight - PDF_MARGIN_MM - 22;
+  const maxContentBottomY = pageHeight - PDF_MARGIN_MM - 4;
   const nomorDoc = resolveNomorFaktur(spj);
   const tanggalDoc = spj.tanggalLunasBayar || spj.tanggalFaktur || spj.tanggalKuitansi;
 
@@ -1077,34 +963,29 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   );
 
   y += 10;
-  if (y + 34 > pageHeight - PDF_MARGIN_MM - 20) {
+  if (y + 34 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage('a4', 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
 
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     leftX,
     y,
     68,
     'Mengetahui / Setuju Bayar, Kepala Sekolah',
     spj.sekolah.namaKepalaSekolah,
-    spj.sekolah.nipKepalaSekolah,
-    spj.signatures.kepalaSekolah
+    spj.sekolah.nipKepalaSekolah
   );
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     rightX - 68,
     y,
     68,
     `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP`,
     spj.sekolah.namaBendahara,
-    spj.sekolah.nipBendahara,
-    spj.signatures.bendahara
+    spj.sekolah.nipBendahara
   );
-
-  const qr = await generateVerificationQr(spj, 'DAFTAR_HONORARIUM');
-  await drawTteFooter(doc, spj, qr, 'Daftar Penerimaan Honorarium');
 }
 
 async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
@@ -1114,7 +995,7 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_MM;
   const contentWidth = rightX - leftX; // 159.2 mm
-  const maxContentBottomY = pageHeight - PDF_MARGIN_MM - 22;
+  const maxContentBottomY = pageHeight - PDF_MARGIN_MM - 4;
   const nomorDoc = resolveNomorFaktur(spj);
   const tanggalDoc = spj.tanggalLunasBayar || spj.tanggalFaktur || spj.tanggalKuitansi;
 
@@ -1284,34 +1165,29 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   );
 
   y += 10;
-  if (y + 34 > pageHeight - PDF_MARGIN_MM - 20) {
+  if (y + 34 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage('a4', 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
 
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     leftX,
     y,
     68,
     'Mengetahui / KPA, Kepala Sekolah',
     spj.sekolah.namaKepalaSekolah,
-    spj.sekolah.nipKepalaSekolah,
-    spj.signatures.kepalaSekolah
+    spj.sekolah.nipKepalaSekolah
   );
-  await drawSignatureBlock(
+  drawSignatureBlock(
     doc,
     rightX - 68,
     y,
     68,
     `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP`,
     spj.sekolah.namaBendahara,
-    spj.sekolah.nipBendahara,
-    spj.signatures.bendahara
+    spj.sekolah.nipBendahara
   );
-
-  const qr = await generateVerificationQr(spj, 'DAFTAR_SPPD');
-  await drawTteFooter(doc, spj, qr, 'Daftar Penerimaan SPPD');
 }
 
 async function renderFakturPage(

@@ -1,18 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   CheckCircle2,
-  Clock,
   CloudUpload,
   Download,
   FileCheck2,
   FileText,
-  PenTool,
   Printer,
-  ShieldCheck,
-  AlertTriangle,
 } from 'lucide-react';
-import type { DigitalSignature, FakturFormat, SpjDocumentPackage, UserRole } from '../types/bos';
+import type { FakturFormat, SpjDocumentPackage } from '../types/bos';
 import {
   extractKuitansiShortNumber,
   formatRupiah,
@@ -33,47 +28,17 @@ interface SpjDocumentPreviewProps {
   spjList: SpjDocumentPackage[];
   selectedSpjId: string | null;
   onSelectSpj: (id: string) => void;
-  activeRole: UserRole;
-  onOpenSignModal: (spj: SpjDocumentPackage) => void;
   onSavePdfArchive: (spjId: string, pdfBase64: string, fileName: string) => Promise<void>;
 }
-
-const STATUS_META: Record<
-  SpjDocumentPackage['status'],
-  { label: string; textClass: string; icon: React.ReactNode }
-> = {
-  draft: {
-    label: 'Draf Belum Diajukan',
-    textClass: 'text-slate-600',
-    icon: <FileText className="h-4 w-4 text-slate-500" />,
-  },
-  menunggu_verifikasi: {
-    label: 'Menunggu Verifikasi Kepala Sekolah',
-    textClass: 'text-amber-700',
-    icon: <Clock className="h-4 w-4 text-amber-600" />,
-  },
-  terverifikasi: {
-    label: 'Terverifikasi & Sah Dicetak',
-    textClass: 'text-emerald-700',
-    icon: <CheckCircle2 className="h-4 w-4 text-emerald-600" />,
-  },
-  perlu_revisi: {
-    label: 'Dikembalikan — Perlu Revisi',
-    textClass: 'text-red-700',
-    icon: <AlertTriangle className="h-4 w-4 text-red-600" />,
-  },
-};
 
 export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
   spjList,
   selectedSpjId,
   onSelectSpj,
-  onOpenSignModal,
   onSavePdfArchive,
 }) => {
   const [activeDocTab, setActiveDocTab] = useState<'kuitansi' | 'bast' | 'nota_pesanan' | 'faktur'>('kuitansi');
   const [fakturFormatOverride, setFakturFormatOverride] = useState<FakturFormat | null>(null);
-  const [qrUrl, setQrUrl] = useState<string>('');
   const [exporting, setExporting] = useState<string | null>(null);
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
   const [driveModalOpen, setDriveModalOpen] = useState(false);
@@ -88,35 +53,6 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
   const effectiveFakturFormat: FakturFormat = selectedSpj
     ? fakturFormatOverride || resolveFakturFormat(selectedSpj)
     : 'faktur_belanja';
-
-  useEffect(() => {
-    if (!selectedSpj) return;
-    const payload = JSON.stringify({
-      app: 'SI-BOS',
-      doc:
-        activeDocTab === 'faktur'
-          ? effectiveFakturFormat === 'honorarium'
-            ? 'DAFTAR_HONORARIUM'
-            : effectiveFakturFormat === 'sppd'
-              ? 'DAFTAR_SPPD'
-              : 'FAKTUR_BELANJA'
-          : activeDocTab.toUpperCase(),
-      no:
-        activeDocTab === 'kuitansi'
-          ? selectedSpj.nomorKuitansi
-          : activeDocTab === 'bast'
-            ? selectedSpj.nomorBast
-            : activeDocTab === 'faktur'
-              ? resolveNomorFaktur(selectedSpj)
-              : selectedSpj.nomorNotaPesanan,
-      hash: selectedSpj.documentHash,
-      status: selectedSpj.status,
-      nilai: selectedSpj.jumlahBruto,
-    });
-    QRCode.toDataURL(payload, { width: 120, margin: 1 })
-      .then(setQrUrl)
-      .catch(() => setQrUrl(''));
-  }, [selectedSpj, activeDocTab, effectiveFakturFormat]);
 
   const handleDownloadPdf = async (kind: SpjDocType) => {
     if (!selectedSpj) return;
@@ -148,32 +84,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     );
   }
 
-  const meta = STATUS_META[selectedSpj.status];
-
-  const renderSignatureSlot = (
-    title: string,
-    nama: string,
-    nip: string,
-    sig?: DigitalSignature
-  ) => (
+  const renderSignatureSlot = (title: string, nama: string, nip: string) => (
     <div className="flex flex-col items-center text-center">
       <p className="text-xs text-slate-700">{title}</p>
-      <div className="my-2 flex h-16 w-40 items-center justify-center">
-        {sig?.signatureDataUrl ? (
-          <img
-            src={sig.signatureDataUrl}
-            alt={`Tanda tangan ${nama}`}
-            className="max-h-14 max-w-full object-contain"
-          />
-        ) : (
-          <span className="text-[11px] italic text-slate-400">Belum ditandatangani</span>
-        )}
-      </div>
-      {sig && (
-        <span className="mb-1 font-mono text-[10px] font-medium text-teal-700">
-          {sig.verificationCode}
-        </span>
-      )}
+      <div className="my-2 h-16 w-40" />
       <p className="border-b border-slate-800 px-3 pb-0.5 text-xs font-semibold text-slate-900">
         {nama}
       </p>
@@ -199,7 +113,6 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
           <div className="divide-y divide-slate-100 max-h-[680px] overflow-y-auto">
             {spjList.map((item) => {
               const active = item.id === selectedSpj.id;
-              const st = STATUS_META[item.status];
               return (
                 <button
                   key={item.id}
@@ -224,8 +137,17 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                     {item.uraianKegiatan}
                   </p>
                   <div className="mt-2 flex items-center gap-1.5 text-xs font-medium">
-                    {st.icon}
-                    <span className={st.textClass}>{st.label}</span>
+                    {item.pdfSavedAt ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                        <span className="text-emerald-700">Arsip PDF Tersimpan</span>
+                      </>
+                    ) : (
+                      <>
+                        <FileText className="h-3.5 w-3.5 text-teal-600" />
+                        <span className="text-teal-700">Siap Cetak PDF</span>
+                      </>
+                    )}
                   </div>
                 </button>
               );
@@ -273,14 +195,6 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => onOpenSignModal(selectedSpj)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 whitespace-nowrap transition-colors"
-              >
-                <PenTool className="h-3.5 w-3.5" />
-                Tanda Tangan Digital
-              </button>
-              <button
-                type="button"
                 onClick={() => handleDownloadPdf(activeDocTab)}
                 disabled={exporting !== null}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap transition-colors"
@@ -319,10 +233,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
             <div className="flex items-center gap-2">
-              {meta.icon}
-              <span className={`font-medium ${meta.textClass}`}>{meta.label}</span>
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <span className="font-medium text-emerald-700">Siap Cetak PDF (Margin 2,54 cm)</span>
               <span className="text-slate-300">·</span>
-              <span className="font-mono text-slate-500">TTE: {selectedSpj.documentHash}</span>
+              <span className="font-mono text-slate-500">{selectedSpj.nomorKuitansi}</span>
             </div>
             {selectedSpj.pdfSavedAt && (
               <span className="text-xs text-emerald-700">
@@ -330,12 +244,6 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
               </span>
             )}
           </div>
-
-          {selectedSpj.catatanRevisi && (
-            <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
-              <strong>Catatan Revisi Verifikator:</strong> {selectedSpj.catatanRevisi}
-            </div>
-          )}
 
           {exportSuccess && (
             <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800">
@@ -493,15 +401,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       ? 'Kepala UPT,'
                       : 'Kepala Sekolah,'}
                   </p>
-                  <div className="my-2 flex h-16 items-center">
-                    {selectedSpj.signatures.kepalaSekolah?.signatureDataUrl ? (
-                      <img
-                        src={selectedSpj.signatures.kepalaSekolah.signatureDataUrl}
-                        alt={`Tanda tangan ${selectedSpj.sekolah.namaKepalaSekolah}`}
-                        className="max-h-14 max-w-[140px] object-contain"
-                      />
-                    ) : null}
-                  </div>
+                  <div className="my-2 h-16" />
                   <p className="inline-block border-b border-slate-950 font-bold">
                     {selectedSpj.sekolah.namaKepalaSekolah}
                   </p>
@@ -519,15 +419,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                     )}
                   </p>
                   <p>Bendahara BOSP,</p>
-                  <div className="my-2 flex h-16 items-center">
-                    {selectedSpj.signatures.bendahara?.signatureDataUrl ? (
-                      <img
-                        src={selectedSpj.signatures.bendahara.signatureDataUrl}
-                        alt={`Tanda tangan ${selectedSpj.sekolah.namaBendahara}`}
-                        className="max-h-14 max-w-[140px] object-contain"
-                      />
-                    ) : null}
-                  </div>
+                  <div className="my-2 h-16" />
                   <p className="inline-block border-b border-slate-950 font-bold">
                     {selectedSpj.sekolah.namaBendahara}
                   </p>
@@ -544,48 +436,28 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                     , {formatTanggalSlash(selectedSpj.tanggalKuitansi)}
                   </p>
                   <p className="mt-4">Yang Menerima,</p>
-                  <div className="my-2 flex h-16 items-center">
-                    {selectedSpj.signatures.penyedia?.signatureDataUrl ? (
-                      <img
-                        src={selectedSpj.signatures.penyedia.signatureDataUrl}
-                        alt={`Tanda tangan ${selectedSpj.penerima}`}
-                        className="max-h-14 max-w-[140px] object-contain"
-                      />
-                    ) : null}
-                  </div>
+                  <div className="my-2 h-16" />
                   <p className="w-44 border-b border-dashed border-slate-800 pb-0.5 text-xs font-semibold text-slate-900">
                     {selectedSpj.penerima}
                   </p>
                 </div>
               </div>
 
-              {/* Catatan Ringkas Pajak & Verifikasi TTE (tidak mengganggu tata letak utama) */}
-              <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 text-[10px] text-slate-500">
-                <div className="space-y-0.5 font-mono">
+              {/* Catatan Ringkas Pajak */}
+              {selectedSpj.ppn + selectedSpj.pph21 + selectedSpj.pph22 + selectedSpj.pph23 > 0 && (
+                <div className="mt-8 border-t border-slate-200 pt-3 font-mono text-[10px] text-slate-500">
                   <p>
-                    TTE: {selectedSpj.documentHash} · {selectedSpj.nomorKuitansi}
+                    Potongan Pajak:{' '}
+                    {formatRupiah(
+                      selectedSpj.ppn +
+                        selectedSpj.pph21 +
+                        selectedSpj.pph22 +
+                        selectedSpj.pph23
+                    )}{' '}
+                    · Netto: {formatRupiah(selectedSpj.jumlahNetto)}
                   </p>
-                  {selectedSpj.ppn + selectedSpj.pph21 + selectedSpj.pph22 + selectedSpj.pph23 > 0 && (
-                    <p>
-                      Potongan Pajak:{' '}
-                      {formatRupiah(
-                        selectedSpj.ppn +
-                          selectedSpj.pph21 +
-                          selectedSpj.pph22 +
-                          selectedSpj.pph23
-                      )}{' '}
-                      · Netto: {formatRupiah(selectedSpj.jumlahNetto)}
-                    </p>
-                  )}
                 </div>
-                {qrUrl && (
-                  <img
-                    src={qrUrl}
-                    alt="QR Verifikasi Kuitansi"
-                    className="h-11 w-11 border border-slate-200 p-0.5"
-                  />
-                )}
-              </div>
+              )}
             </div>
           )}
 
@@ -682,20 +554,17 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                 {renderSignatureSlot(
                   'PIHAK PERTAMA (Penyedia),',
                   selectedSpj.penerima,
-                  '-',
-                  selectedSpj.signatures.penyedia
+                  '-'
                 )}
                 {renderSignatureSlot(
                   'PIHAK KEDUA (Penerima),',
                   selectedSpj.sekolah.namaPengurusBarang,
-                  selectedSpj.sekolah.nipPengurusBarang,
-                  selectedSpj.signatures.bendahara
+                  selectedSpj.sekolah.nipPengurusBarang
                 )}
                 {renderSignatureSlot(
                   'Mengetahui, Kepala Sekolah',
                   selectedSpj.sekolah.namaKepalaSekolah,
-                  selectedSpj.sekolah.nipKepalaSekolah,
-                  selectedSpj.signatures.kepalaSekolah
+                  selectedSpj.sekolah.nipKepalaSekolah
                 )}
               </div>
             </div>
@@ -791,14 +660,12 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                 {renderSignatureSlot(
                   'Pemesan / Kepala Sekolah,',
                   selectedSpj.sekolah.namaKepalaSekolah,
-                  selectedSpj.sekolah.nipKepalaSekolah,
-                  selectedSpj.signatures.kepalaSekolah
+                  selectedSpj.sekolah.nipKepalaSekolah
                 )}
                 {renderSignatureSlot(
                   'Bendahara Dana BOS,',
                   selectedSpj.sekolah.namaBendahara,
-                  selectedSpj.sekolah.nipBendahara,
-                  selectedSpj.signatures.bendahara
+                  selectedSpj.sekolah.nipBendahara
                 )}
               </div>
             </div>
@@ -1004,14 +871,12 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         {renderSignatureSlot(
                           'Mengetahui / Setuju Bayar, Kepala Sekolah,',
                           selectedSpj.sekolah.namaKepalaSekolah,
-                          selectedSpj.sekolah.nipKepalaSekolah,
-                          selectedSpj.signatures.kepalaSekolah
+                          selectedSpj.sekolah.nipKepalaSekolah
                         )}
                         {renderSignatureSlot(
                           `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP,`,
                           selectedSpj.sekolah.namaBendahara,
-                          selectedSpj.sekolah.nipBendahara,
-                          selectedSpj.signatures.bendahara
+                          selectedSpj.sekolah.nipBendahara
                         )}
                       </div>
                     </div>
@@ -1167,14 +1032,12 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         {renderSignatureSlot(
                           'Mengetahui / KPA, Kepala Sekolah,',
                           selectedSpj.sekolah.namaKepalaSekolah,
-                          selectedSpj.sekolah.nipKepalaSekolah,
-                          selectedSpj.signatures.kepalaSekolah
+                          selectedSpj.sekolah.nipKepalaSekolah
                         )}
                         {renderSignatureSlot(
                           `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP,`,
                           selectedSpj.sekolah.namaBendahara,
-                          selectedSpj.sekolah.nipBendahara,
-                          selectedSpj.signatures.bendahara
+                          selectedSpj.sekolah.nipBendahara
                         )}
                       </div>
                     </div>
@@ -1382,45 +1245,17 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                     {renderSignatureSlot(
                       'Penerima / Bendahara BOSP,',
                       selectedSpj.sekolah.namaBendahara,
-                      selectedSpj.sekolah.nipBendahara,
-                      selectedSpj.signatures.bendahara
+                      selectedSpj.sekolah.nipBendahara
                     )}
                     {renderSignatureSlot(
                       'Hormat Kami / Penyedia,',
                       selectedSpj.penerima,
-                      '-',
-                      selectedSpj.signatures.penyedia
+                      '-'
                     )}
                   </div>
                 </>
               )}
             </div>
-          )}
-
-          {/* QR TTE Footer Seal for BAST & Nota Pesanan */}
-          {activeDocTab !== 'kuitansi' && (
-            <footer className="mt-8 flex items-center gap-4 border-t border-slate-200 pt-4">
-              {qrUrl && (
-                <img
-                  src={qrUrl}
-                  alt="QR Code Verifikasi TTE"
-                  className="h-16 w-16 shrink-0 rounded border border-slate-200 p-0.5"
-                />
-              )}
-              <div className="text-xs text-slate-600">
-                <p className="flex items-center gap-1.5 font-semibold text-slate-900">
-                  <ShieldCheck className="h-4 w-4 text-teal-700" />
-                  Segel Verifikasi Elektronik (TTE) SI-BOS
-                </p>
-                <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                  Sidik Dokumen: {selectedSpj.documentHash} · Kegiatan: {selectedSpj.kodeKegiatan} · Rekening:{' '}
-                  {selectedSpj.kodeRekening}
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Dokumen dicetak otomatis dari Buku Kas Umum &amp; RAPBS terverifikasi.
-                </p>
-              </div>
-            </footer>
           )}
         </article>
       </section>

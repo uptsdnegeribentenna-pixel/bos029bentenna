@@ -5,7 +5,6 @@ import {
   Clock,
   FilePlus2,
   FileText,
-  PenTool,
   AlertTriangle,
 } from 'lucide-react';
 import type {
@@ -24,7 +23,6 @@ interface OverviewDashboardProps {
   spjPackages: SpjDocumentPackage[];
   notifications: VerificationNotification[];
   onNavigate: (view: 'overview' | 'ledger' | 'importer' | 'documents' | 'settings', spjId?: string) => void;
-  onOpenSignModal: (spj: SpjDocumentPackage) => void;
 }
 
 export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
@@ -34,20 +32,16 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
   spjPackages,
   notifications,
   onNavigate,
-  onOpenSignModal,
 }) => {
   const totalPaguRapbs = rapbs.reduce((s, r) => s + r.jumlahPagu, 0);
   const totalRealisasiBku = transactions.reduce((s, t) => s + t.jumlahBruto, 0);
-  const verifiedCount = spjPackages.filter((s) => s.status === 'terverifikasi').length;
-  const pendingCount = spjPackages.filter((s) => s.status === 'menunggu_verifikasi').length;
+  const archivedCount = spjPackages.filter((s) => Boolean(s.pdfSavedAt)).length;
   const ungeneratedCount = transactions.filter(
     (tx) => !spjPackages.some((s) => s.transactionId === tx.id)
   ).length;
 
   const rapbsSummary = matchBkuWithRapbs(transactions, rapbs);
-  const pendingQueue = spjPackages.filter(
-    (s) => s.status === 'menunggu_verifikasi' || s.status === 'perlu_revisi' || s.status === 'draft'
-  );
+  const recentSpjList = spjPackages.slice(0, 4);
 
   return (
     <div className="space-y-6">
@@ -79,19 +73,19 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-slate-500">Paket SPJ Terverifikasi TTE</p>
+          <p className="text-xs font-medium text-slate-500">Paket SPJ Siap Cetak</p>
           <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-700">
-            {verifiedCount} / {spjPackages.length}
+            {spjPackages.length} Paket
           </p>
           <p className="mt-1.5 text-xs text-slate-500">
-            Kuitansi, BAST &amp; Nota Pesanan siap cetak PDF
+            Kuitansi, BAST, Nota Pesanan &amp; Faktur siap cetak PDF
           </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <p className="text-xs font-medium text-slate-500">Menunggu Verifikasi / Draf</p>
-          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700">
-            {pendingCount} Antrean
+          <p className="text-xs font-medium text-slate-500">Arsip PDF &amp; Kelengkapan</p>
+          <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-teal-700">
+            {archivedCount} Arsip
           </p>
           <p className="mt-1.5 text-xs text-slate-500">
             {ungeneratedCount > 0
@@ -174,16 +168,16 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
           </div>
         </section>
 
-        {/* Right Column: Verification Queue & Latest Notifications */}
+        {/* Right Column: Recent SPJ Packages & Latest Notifications */}
         <div className="space-y-6 xl:col-span-5">
           <section className="rounded-xl border border-slate-200 bg-white">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Antrean Tanda Tangan &amp; Verifikasi
+                  Daftar Paket SPJ Terbaru
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Dokumen yang memerlukan tanda tangan digital atau pengesahan
+                  Dokumen Kuitansi, BAST, Nota Pesanan &amp; Faktur siap cetak
                 </p>
               </div>
               <button
@@ -196,25 +190,19 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
             </div>
 
             <div className="divide-y divide-slate-100">
-              {pendingQueue.length === 0 ? (
+              {recentSpjList.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500">
-                  Seluruh paket SPJ telah terverifikasi dan ditandatangani secara digital.
+                  Belum ada paket SPJ. Impor BKU atau buat SPJ dari Buku Kas.
                 </div>
               ) : (
-                pendingQueue.slice(0, 4).map((spj) => (
+                recentSpjList.map((spj) => (
                   <div
                     key={spj.id}
                     className="flex items-center justify-between gap-3 px-5 py-3.5 hover:bg-slate-50/70"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 text-xs">
-                        {spj.status === 'menunggu_verifikasi' ? (
-                          <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                        ) : spj.status === 'perlu_revisi' ? (
-                          <AlertTriangle className="h-3.5 w-3.5 text-red-600 shrink-0" />
-                        ) : (
-                          <FileText className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                        )}
+                        <FileText className="h-3.5 w-3.5 text-teal-600 shrink-0" />
                         <span className="font-mono font-semibold text-slate-900">
                           {spj.noBuktiBku}
                         </span>
@@ -227,24 +215,15 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
                         {spj.penerima} — {spj.uraianKegiatan}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onOpenSignModal(spj)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-teal-700 bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100 whitespace-nowrap transition-colors"
-                      >
-                        <PenTool className="h-3 w-3" />
-                        TTD
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('documents', spj.id)}
-                        aria-label={`Buka dokumen ${spj.noBuktiBku}`}
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
-                      >
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('documents', spj.id)}
+                      aria-label={`Buka dokumen ${spj.noBuktiBku}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      Buka
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 ))
               )}
@@ -254,10 +233,10 @@ export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({
           <section className="rounded-xl border border-slate-200 bg-white">
             <div className="border-b border-slate-200 px-5 py-4">
               <h2 className="text-base font-semibold text-slate-900">
-                Log Status Verifikasi Real-Time
+                Aktivitas Dokumen Terbaru
               </h2>
               <p className="text-xs text-slate-500">
-                Pembaruan langsung aktivitas tanda tangan &amp; persetujuan
+                Pembaruan langsung pembuatan SPJ &amp; impor BKU/RAPBS
               </p>
             </div>
             <div className="divide-y divide-slate-100">

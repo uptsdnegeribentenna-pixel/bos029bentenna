@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
-  Clock,
   CloudUpload,
   FilePlus2,
   FileText,
@@ -11,7 +10,6 @@ import {
   Trash2,
   Wand2,
   X,
-  AlertTriangle,
 } from 'lucide-react';
 import type {
   BkuTransaction,
@@ -20,7 +18,6 @@ import type {
   RapbsItem,
   SpjDocumentPackage,
   SpjLineItem,
-  SpjStatus,
 } from '../types/bos';
 import {
   computeTransactionTaxes,
@@ -99,7 +96,7 @@ interface TransactionsLedgerProps {
   ) => Promise<void>;
 }
 
-type FilterTab = 'all' | 'no_spj' | SpjStatus;
+type FilterTab = 'all' | 'has_spj' | 'no_spj';
 
 export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   transactions,
@@ -359,13 +356,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     return transactions.filter((tx) => {
       const spj = spjByTx.get(tx.id);
       if (filter === 'no_spj' && spj) return false;
-      if (
-        filter !== 'all' &&
-        filter !== 'no_spj' &&
-        (!spj || spj.status !== filter)
-      ) {
-        return false;
-      }
+      if (filter === 'has_spj' && !spj) return false;
       if (!q) return true;
       return (
         tx.noBukti.toLowerCase().includes(q) ||
@@ -510,11 +501,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
             {(
               [
                 { id: 'all', label: 'Semua' },
+                { id: 'has_spj', label: 'Sudah SPJ' },
                 { id: 'no_spj', label: 'Belum SPJ' },
-                { id: 'draft', label: 'Draf' },
-                { id: 'menunggu_verifikasi', label: 'Menunggu' },
-                { id: 'terverifikasi', label: 'Terverifikasi' },
-                { id: 'perlu_revisi', label: 'Revisi' },
               ] as const
             ).map((tab) => (
               <button
@@ -645,25 +633,15 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
                         {!spj ? (
                           <span className="text-slate-400">Belum dibuat SPJ</span>
-                        ) : spj.status === 'terverifikasi' ? (
+                        ) : spj.pdfSavedAt ? (
                           <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            Terverifikasi
-                          </span>
-                        ) : spj.status === 'menunggu_verifikasi' ? (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-amber-700">
-                            <Clock className="h-3.5 w-3.5" />
-                            Menunggu Verifikasi
-                          </span>
-                        ) : spj.status === 'perlu_revisi' ? (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-red-700">
-                            <AlertTriangle className="h-3.5 w-3.5" />
-                            Perlu Revisi
+                            Arsip PDF
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-teal-700">
                             <FileText className="h-3.5 w-3.5" />
-                            Draf SPJ
+                            Siap Cetak
                           </span>
                         )}
                       </td>

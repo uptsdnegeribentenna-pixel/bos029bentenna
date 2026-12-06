@@ -35,13 +35,13 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
       className="fixed inset-0 z-50 flex justify-end bg-slate-950/30 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
-      aria-label="Pusat Notifikasi Verifikasi Real-Time"
+      aria-label="Pusat Notifikasi & Aktivitas"
     >
       <div className="flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Notifikasi Verifikasi Real-Time
+              Riwayat Aktivitas &amp; Notifikasi
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
               <span
@@ -84,7 +84,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
               <Bell className="h-9 w-9 text-slate-300" />
               <p className="mt-3 text-sm font-medium text-slate-700">Belum ada notifikasi</p>
               <p className="mt-1 text-xs text-slate-500">
-                Status pengajuan dan verifikasi TTE akan muncul di sini secara langsung.
+                Riwayat impor BKU/RAPBS dan pembuatan paket dokumen SPJ akan muncul di sini.
               </p>
             </div>
           ) : (
