@@ -755,8 +755,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   <input
                     id="tx-bruto"
                     type="number"
-                    min={1000}
-                    step={500}
+                    min={1}
+                    step={1}
                     value={jumlahBruto}
                     onChange={(e) => setJumlahBruto(e.target.value)}
                     placeholder="2500000"
