@@ -1,3 +1,5 @@
+export type ActiveView = 'home' | 'overview' | 'ledger' | 'importer' | 'documents' | 'settings';
+
 export type UserRole = 'bendahara' | 'kepala_sekolah' | 'verifikator';
 
 export type SpjStatus =

@@ -8,6 +8,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import type {
+  ActiveView,
   BkuTransaction,
   RapbsItem,
   SchoolProfile,
@@ -22,7 +23,7 @@ interface OverviewDashboardProps {
   transactions: BkuTransaction[];
   spjPackages: SpjDocumentPackage[];
   notifications: VerificationNotification[];
-  onNavigate: (view: 'overview' | 'ledger' | 'importer' | 'documents' | 'settings', spjId?: string) => void;
+  onNavigate: (view: ActiveView, spjId?: string) => void;
 }
 
 export const OverviewDashboard: React.FC<OverviewDashboardProps> = ({

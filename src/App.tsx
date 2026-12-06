@@ -4,6 +4,7 @@ import {
   BookOpen,
   FileCheck2,
   FileUp,
+  Home,
   LayoutDashboard,
   Menu,
   Settings,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { BkuRapbsImporter } from './components/BkuRapbsImporter';
+import { HomeWelcomePage } from './components/HomeWelcomePage';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OverviewDashboard } from './components/OverviewDashboard';
@@ -40,6 +42,7 @@ import {
 } from './utils/localBosStore';
 import type { TransactionUpdateInput } from './utils/bosLogic';
 import type {
+  ActiveView,
   BkuTransaction,
   BosAppState,
   FakturFormat,
@@ -52,9 +55,8 @@ import type {
   VerificationNotification,
 } from './types/bos';
 
-type ActiveView = 'overview' | 'ledger' | 'importer' | 'documents' | 'settings';
-
 const NAV_ITEMS: Array<{ id: ActiveView; label: string; icon: React.ReactNode }> = [
+  { id: 'home', label: 'Beranda', icon: <Home className="h-4 w-4" /> },
   { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard className="h-4 w-4" /> },
   { id: 'ledger', label: 'Buku Kas & SPJ', icon: <BookOpen className="h-4 w-4" /> },
   { id: 'importer', label: 'Impor BKU/RAPBS', icon: <FileUp className="h-4 w-4" /> },
@@ -63,6 +65,7 @@ const NAV_ITEMS: Array<{ id: ActiveView; label: string; icon: React.ReactNode }>
 ];
 
 const VIEW_TITLES: Record<ActiveView, string> = {
+  home: 'Beranda & Pengantar Aplikasi',
   overview: 'Ringkasan Pelaporan Dana BOS',
   ledger: 'Buku Kas Umum & Generator SPJ',
   importer: 'Impor Otomatis BKU & RAPBS (PDF)',
@@ -71,7 +74,7 @@ const VIEW_TITLES: Record<ActiveView, string> = {
 };
 
 export default function App() {
-  const [activeView, setActiveView] = useState<ActiveView>('overview');
+  const [activeView, setActiveView] = useState<ActiveView>('home');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [school, setSchool] = useState<SchoolProfile>(defaultSchoolProfile);
@@ -686,6 +689,15 @@ export default function App() {
                 </div>
               ) : (
                 <>
+                  {activeView === 'home' && (
+                    <HomeWelcomePage
+                      school={school}
+                      rapbs={rapbs}
+                      transactions={transactions}
+                      spjPackages={spjPackages}
+                      onNavigate={navigateTo}
+                    />
+                  )}
                   {activeView === 'overview' && (
                     <OverviewDashboard
                       school={school}
