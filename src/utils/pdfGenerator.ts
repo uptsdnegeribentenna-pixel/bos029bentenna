@@ -1388,7 +1388,7 @@ export function generateSampleBkuPdf(): void {
   doc.text('BUKU KAS UMUM (BKU) DANA BOS REGULER - TAHAP 1 2026', leftX, PDF_MARGIN_MM + 4);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.text('SDN 01 Harapan Nusantara (NPSN: 20109988) - Format ARKAS', leftX, PDF_MARGIN_MM + 10);
+  doc.text('UPT SD NEGERI 029 BENTENNA (NPSN: 40307113) - Format ARKAS', leftX, PDF_MARGIN_MM + 10);
   doc.line(leftX, PDF_MARGIN_MM + 13, rightX, PDF_MARGIN_MM + 13);
 
   doc.setFont('courier', 'normal');
@@ -1418,7 +1418,7 @@ export function generateSampleRapbsPdf(): void {
   doc.text('RAPBS / RKAS DANA BOS REGULER TAHUN ANGGARAN 2026', leftX, PDF_MARGIN_MM + 4);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.text('SDN 01 Harapan Nusantara (NPSN: 20109988)', leftX, PDF_MARGIN_MM + 10);
+  doc.text('UPT SD NEGERI 029 BENTENNA (NPSN: 40307113)', leftX, PDF_MARGIN_MM + 10);
   doc.line(leftX, PDF_MARGIN_MM + 13, rightX, PDF_MARGIN_MM + 13);
 
   doc.setFont('courier', 'normal');
