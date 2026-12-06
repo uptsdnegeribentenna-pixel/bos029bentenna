@@ -874,3 +874,89 @@ test('deduplicateRapbsOptions collapses duplicate kodeKegiatan and kodeRekening 
   assert.equal(unique[1].kodeRekening, '5.1.02.02.01.0062');
 });
 
+test('sortBkuTransactions and state mutations automatically order tanggal and noBukti from BKU01 onward after import and save', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const {
+    applyCreateTransactionToState,
+    applyImportCommitToState,
+    applyUpdateTransactionToState,
+  } = await import('./localBosStore');
+  const { sortBkuTransactions } = await import('./bosLogic');
+
+  const baseTx = createInitialAppState().transactions[0];
+  const unordered = [
+    { ...baseTx, id: 'u10', tanggal: '2026-01-25', noBukti: 'BKU10' },
+    { ...baseTx, id: 'u02b', tanggal: '2026-01-10', noBukti: 'BKU12' },
+    { ...baseTx, id: 'u02', tanggal: '2026-01-10', noBukti: 'BKU02' },
+    { ...baseTx, id: 'u01', tanggal: '2026-01-10', noBukti: 'BKU01' },
+    { ...baseTx, id: 'u11', tanggal: '2026-02-05', noBukti: 'BKU11' },
+    { ...baseTx, id: 'u03', tanggal: '2026-01-15', noBukti: 'BKU03' },
+  ];
+
+  const sorted = sortBkuTransactions(unordered);
+  assert.deepEqual(
+    sorted.map((t) => t.noBukti),
+    ['BKU01', 'BKU02', 'BKU12', 'BKU03', 'BKU10', 'BKU11']
+  );
+
+  // Auto-sort after import commit
+  const initial = createInitialAppState();
+  const imported = applyImportCommitToState(initial, {
+    transactions: [
+      { ...baseTx, id: 'imp-3', tanggal: '2026-02-03', noBukti: 'BKU03' },
+      { ...baseTx, id: 'imp-1', tanggal: '2026-01-05', noBukti: 'BKU01' },
+      { ...baseTx, id: 'imp-10', tanggal: '2026-02-03', noBukti: 'BKU10' },
+      { ...baseTx, id: 'imp-2', tanggal: '2026-01-05', noBukti: 'BKU02' },
+    ],
+    rapbsItems: [],
+    autoGenerateSpj: true,
+    replaceExisting: true,
+  });
+
+  assert.deepEqual(
+    imported.nextState.transactions.map((t) => t.noBukti),
+    ['BKU01', 'BKU02', 'BKU03', 'BKU10']
+  );
+  assert.deepEqual(
+    imported.nextState.spjPackages.map((s) => s.noBuktiBku),
+    ['BKU01', 'BKU02', 'BKU03', 'BKU10']
+  );
+
+  // Auto-sort after creating a new transaction
+  const created = applyCreateTransactionToState(imported.nextState, {
+    tanggal: '2026-01-20',
+    noBukti: 'BKU02B',
+    kodeKegiatan: '03.03.01',
+    kodeRekening: '5.1.02.01.0001',
+    uraian: 'Belanja Tambahan Januari',
+    penerima: 'Toko Baru',
+    alamatPenerima: 'Baebunta',
+    npwpPenerima: '-',
+    jumlahBruto: 250000,
+    jenisBelanja: 'barang',
+    autoCreateSpj: true,
+  });
+
+  assert.deepEqual(
+    created.nextState.transactions.map((t) => t.noBukti),
+    ['BKU01', 'BKU02', 'BKU02B', 'BKU03', 'BKU10']
+  );
+  assert.deepEqual(
+    created.nextState.spjPackages.map((s) => s.noBuktiBku),
+    ['BKU01', 'BKU02', 'BKU02B', 'BKU03', 'BKU10']
+  );
+
+  // Auto-sort after editing & saving tanggal/noBukti
+  const edited = applyUpdateTransactionToState(created.nextState, 'imp-10', {
+    tanggal: '2026-01-02',
+    noBukti: 'BKU00',
+  });
+  assert.deepEqual(
+    edited.nextState.transactions.map((t) => t.noBukti),
+    ['BKU00', 'BKU01', 'BKU02', 'BKU02B', 'BKU03']
+  );
+  assert.deepEqual(
+    edited.nextState.spjPackages.map((s) => s.noBuktiBku),
+    ['BKU00', 'BKU01', 'BKU02', 'BKU02B', 'BKU03']
+  );
+});

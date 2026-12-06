@@ -39,7 +39,11 @@ import {
   loadLocalState,
   saveLocalState,
 } from './utils/localBosStore';
-import type { TransactionUpdateInput } from './utils/bosLogic';
+import {
+  sortBkuTransactions,
+  sortSpjPackagesByBku,
+  type TransactionUpdateInput,
+} from './utils/bosLogic';
 import type {
   ActiveView,
   BkuTransaction,
@@ -96,19 +100,26 @@ export default function App() {
   const stateRef = useRef<BosAppState>(createInitialAppState());
 
   const applyAppState = useCallback((next: BosAppState) => {
-    stateRef.current = next;
-    setSchool(next.school);
-    setRapbs(next.rapbs);
-    setTransactions(next.transactions);
-    setSpjPackages(next.spjPackages);
-    setNotifications(next.notifications);
+    const sortedTransactions = sortBkuTransactions(next.transactions);
+    const sortedSpjPackages = sortSpjPackagesByBku(next.spjPackages, sortedTransactions);
+    const normalizedNext: BosAppState = {
+      ...next,
+      transactions: sortedTransactions,
+      spjPackages: sortedSpjPackages,
+    };
+    stateRef.current = normalizedNext;
+    setSchool(normalizedNext.school);
+    setRapbs(normalizedNext.rapbs);
+    setTransactions(normalizedNext.transactions);
+    setSpjPackages(normalizedNext.spjPackages);
+    setNotifications(normalizedNext.notifications);
     setSelectedSpjId((prev) =>
-      prev && next.spjPackages.some((s) => s.id === prev)
+      prev && normalizedNext.spjPackages.some((s) => s.id === prev)
         ? prev
-        : next.spjPackages[0]?.id || null
+        : normalizedNext.spjPackages[0]?.id || null
     );
-    saveLocalState(next);
-    void saveToLocalDb(next).then(setDbSaveInfo);
+    saveLocalState(normalizedNext);
+    void saveToLocalDb(normalizedNext).then(setDbSaveInfo);
   }, []);
 
   const showToast = useCallback((notif: VerificationNotification) => {

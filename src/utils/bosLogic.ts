@@ -1053,3 +1053,84 @@ export function deduplicateRapbsOptions(rapbs: RapbsItem[]): RapbsItem[] {
   return Array.from(byCode.values());
 }
 
+function tokenizeAlphaNum(value: string): Array<string | number> {
+  const matches = value.trim().match(/[a-zA-Z]+|\d+/g);
+  if (!matches) return [];
+  return matches.map((part) => (/^\d+$/.test(part) ? Number(part) : part.toLowerCase()));
+}
+
+export function compareNoBuktiNatural(a: string, b: string): number {
+  const tokensA = tokenizeAlphaNum(a || '');
+  const tokensB = tokenizeAlphaNum(b || '');
+  const len = Math.min(tokensA.length, tokensB.length);
+
+  for (let i = 0; i < len; i++) {
+    const ta = tokensA[i];
+    const tb = tokensB[i];
+    if (ta === tb) continue;
+
+    if (typeof ta === 'number' && typeof tb === 'number') {
+      if (ta !== tb) return ta - tb;
+    } else if (typeof ta === 'string' && typeof tb === 'string') {
+      const cmp = ta.localeCompare(tb, 'id-ID');
+      if (cmp !== 0) return cmp;
+    } else {
+      return typeof ta === 'number' ? -1 : 1;
+    }
+  }
+
+  if (tokensA.length !== tokensB.length) {
+    return tokensA.length - tokensB.length;
+  }
+
+  return (a || '').localeCompare(b || '', 'id-ID');
+}
+
+export function compareBkuTransactions(
+  a: Pick<BkuTransaction, 'tanggal' | 'noBukti'>,
+  b: Pick<BkuTransaction, 'tanggal' | 'noBukti'>
+): number {
+  const dateA = (a.tanggal || '').trim();
+  const dateB = (b.tanggal || '').trim();
+  const hasDateA = /^\d{4}-\d{2}-\d{2}$/.test(dateA);
+  const hasDateB = /^\d{4}-\d{2}-\d{2}$/.test(dateB);
+
+  if (hasDateA && hasDateB) {
+    if (dateA !== dateB) return dateA.localeCompare(dateB);
+  } else if (hasDateA !== hasDateB) {
+    return hasDateA ? -1 : 1;
+  } else if (dateA !== dateB) {
+    return dateA.localeCompare(dateB);
+  }
+
+  return compareNoBuktiNatural(a.noBukti, b.noBukti);
+}
+
+export function sortBkuTransactions(transactions: BkuTransaction[]): BkuTransaction[] {
+  return [...transactions].sort(compareBkuTransactions);
+}
+
+export function sortSpjPackagesByBku(
+  spjPackages: SpjDocumentPackage[],
+  transactions: BkuTransaction[] = []
+): SpjDocumentPackage[] {
+  const txById = new Map<string, BkuTransaction>();
+  for (const tx of transactions) {
+    txById.set(tx.id, tx);
+  }
+
+  return [...spjPackages].sort((a, b) => {
+    const txA = txById.get(a.transactionId);
+    const txB = txById.get(b.transactionId);
+    return compareBkuTransactions(
+      {
+        tanggal: txA?.tanggal || a.tanggalKuitansi,
+        noBukti: txA?.noBukti || a.noBuktiBku,
+      },
+      {
+        tanggal: txB?.tanggal || b.tanggalKuitansi,
+        noBukti: txB?.noBukti || b.noBuktiBku,
+      }
+    );
+  });
+}

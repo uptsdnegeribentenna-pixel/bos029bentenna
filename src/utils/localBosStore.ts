@@ -19,6 +19,8 @@ import {
   createSpjPackageFromTransaction,
   normalizeSpjLineItems,
   resolveFakturFormat,
+  sortBkuTransactions,
+  sortSpjPackagesByBku,
   type TransactionUpdateInput,
 } from './bosLogic';
 
@@ -43,7 +45,15 @@ export function loadLocalState(): BosAppState {
       if (raw) {
         const parsed = JSON.parse(raw) as BosAppState;
         if (parsed && parsed.school && Array.isArray(parsed.transactions)) {
-          return parsed;
+          const sortedTxs = sortBkuTransactions(parsed.transactions);
+          const sortedSpjs = Array.isArray(parsed.spjPackages)
+            ? sortSpjPackagesByBku(parsed.spjPackages, sortedTxs)
+            : [];
+          return {
+            ...parsed,
+            transactions: sortedTxs,
+            spjPackages: sortedSpjs,
+          };
         }
       }
     }
@@ -189,11 +199,17 @@ export function applyImportCommitToState(
     actorRole: 'bendahara',
   });
 
+  const sortedTransactions = sortBkuTransactions([...addedTxs, ...baseTransactions]);
+  const sortedSpjPackages = sortSpjPackagesByBku(
+    [...addedSpjs, ...baseSpjPackages],
+    sortedTransactions
+  );
+
   const nextState: BosAppState = {
     school: nextSchool,
     rapbs: [...addedRapbs, ...baseRapbs],
-    transactions: [...addedTxs, ...baseTransactions],
-    spjPackages: [...addedSpjs, ...baseSpjPackages],
+    transactions: sortedTransactions,
+    spjPackages: sortedSpjPackages,
     notifications,
     activeRole: state.activeRole,
   };
@@ -314,11 +330,14 @@ export function applyCreateTransactionToState(
     nextNotifications = added.notifications;
   }
 
+  const sortedTransactions = sortBkuTransactions([tx, ...state.transactions]);
+  const sortedSpjPackages = sortSpjPackagesByBku(nextSpjs, sortedTransactions);
+
   return {
     nextState: {
       ...state,
-      transactions: [tx, ...state.transactions],
-      spjPackages: nextSpjs,
+      transactions: sortedTransactions,
+      spjPackages: sortedSpjPackages,
       notifications: nextNotifications,
     },
     spjPackage,
@@ -345,11 +364,15 @@ export function applyUpdateTransactionToState(
   const existingSpj = spjIdx !== -1 ? state.spjPackages[spjIdx] : undefined;
 
   const { updatedTx, updatedSpj } = applyTransactionUpdate(existingTx, existingSpj, patch);
-  const transactions = state.transactions.map((t, idx) => (idx === txIdx ? updatedTx : t));
-  const spjPackages =
+  const transactions = sortBkuTransactions(
+    state.transactions.map((t, idx) => (idx === txIdx ? updatedTx : t))
+  );
+  const spjPackages = sortSpjPackagesByBku(
     updatedSpj && spjIdx !== -1
       ? state.spjPackages.map((s, idx) => (idx === spjIdx ? updatedSpj : s))
-      : state.spjPackages;
+      : state.spjPackages,
+    transactions
+  );
 
   return {
     nextState: {
@@ -428,7 +451,7 @@ export function applyGenerateSpjToState(
     nextState: {
       ...state,
       transactions,
-      spjPackages: [spjPackage, ...state.spjPackages],
+      spjPackages: sortSpjPackagesByBku([spjPackage, ...state.spjPackages], transactions),
     },
     spjPackage,
   };

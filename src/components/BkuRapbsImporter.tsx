@@ -19,7 +19,11 @@ import type {
   RapbsItem,
   SchoolProfile,
 } from '../types/bos';
-import { formatRupiah, parseBkuAndRapbsText } from '../utils/bosLogic';
+import {
+  formatRupiah,
+  parseBkuAndRapbsText,
+  sortBkuTransactions,
+} from '../utils/bosLogic';
 import {
   extractMultiplePdfsInBrowser,
   mergeArkasExtractResults,
@@ -166,7 +170,7 @@ export const BkuRapbsImporter: React.FC<BkuRapbsImporterProps> = ({
         : [];
     setBkuSummaries(summaries);
     setFileReports(Array.isArray(data.fileReports) ? data.fileReports : []);
-    setParsedTxs(data.transactions || []);
+    setParsedTxs(sortBkuTransactions(data.transactions || []));
     setParsedRapbs(data.rapbsItems || []);
     setWarnings(data.warnings || []);
     setReplaceExisting(selectedFiles.length > 1 || Object.keys(nextPatch).length > 0);

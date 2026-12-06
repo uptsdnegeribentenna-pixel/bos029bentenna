@@ -8,7 +8,11 @@ import type {
   SchoolProfile,
   SpjLineItem,
 } from '../types/bos';
-import { calculateBosTaxes, parseBkuAndRapbsText } from './bosLogic';
+import {
+  calculateBosTaxes,
+  parseBkuAndRapbsText,
+  sortBkuTransactions,
+} from './bosLogic';
 
 let arkasIdSeq = 0;
 function nextArkasId(prefix: string): string {
@@ -612,9 +616,11 @@ export function parseArkasBkuPages(
     warnings.push('Tidak ditemukan transaksi belanja BKU pada PDF ini.');
   }
 
+  const sortedTransactions = sortBkuTransactions(transactions);
+
   return {
     schoolPatch,
-    transactions,
+    transactions: sortedTransactions,
     bkuSummary: {
       bulan: bkuMeta.bulan,
       tahun: bkuMeta.tahun,
@@ -688,7 +694,7 @@ export function extractArkasOrFallback(
     documentType: fallback.documentType,
     schoolPatch: {},
     rapbsItems: fallback.rapbsItems,
-    transactions: fallback.transactions,
+    transactions: sortBkuTransactions(fallback.transactions),
     warnings: fallback.warnings,
   };
 }
@@ -786,7 +792,7 @@ export function extractMultipleArkasPdfs(
     documentType: hasRapbs && hasBku ? 'bundle' : hasRapbs ? 'rapbs' : 'bku',
     schoolPatch,
     rapbsItems,
-    transactions,
+    transactions: sortBkuTransactions(transactions),
     bkuSummary: bkuSummaries[bkuSummaries.length - 1],
     bkuSummaries,
     fileReports,

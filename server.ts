@@ -28,6 +28,8 @@ import {
   createSpjPackageFromTransaction,
   normalizeSpjLineItems,
   resolveFakturFormat,
+  sortBkuTransactions,
+  sortSpjPackagesByBku,
   type TransactionUpdateInput,
 } from './src/utils/bosLogic';
 import {
@@ -58,7 +60,15 @@ function loadState(): BosAppState {
       const raw = fs.readFileSync(DB_FILE, 'utf-8');
       const parsed = JSON.parse(raw) as BosAppState;
       if (parsed && parsed.school && Array.isArray(parsed.transactions)) {
-        return parsed;
+        const sortedTransactions = sortBkuTransactions(parsed.transactions);
+        const sortedSpjs = Array.isArray(parsed.spjPackages)
+          ? sortSpjPackagesByBku(parsed.spjPackages, sortedTransactions)
+          : [];
+        return {
+          ...parsed,
+          transactions: sortedTransactions,
+          spjPackages: sortedSpjs,
+        };
       }
     } catch {
       // Fall back to clean seed state if file is corrupted
@@ -278,7 +288,8 @@ async function startServer() {
       state.spjPackages = [createdSpj, ...state.spjPackages];
     }
 
-    state.transactions = [tx, ...state.transactions];
+    state.transactions = sortBkuTransactions([tx, ...state.transactions]);
+    state.spjPackages = sortSpjPackagesByBku(state.spjPackages, state.transactions);
     saveState(state);
     broadcastEvent('state:sync', {
       transactions: state.transactions,
@@ -323,10 +334,15 @@ async function startServer() {
     const existingSpj = spjIdx !== -1 ? state.spjPackages[spjIdx] : undefined;
 
     const { updatedTx, updatedSpj } = applyTransactionUpdate(existingTx, existingSpj, body);
-    state.transactions = state.transactions.map((t, idx) => (idx === txIdx ? updatedTx : t));
-    if (updatedSpj && spjIdx !== -1) {
-      state.spjPackages = state.spjPackages.map((s, idx) => (idx === spjIdx ? updatedSpj : s));
-    }
+    state.transactions = sortBkuTransactions(
+      state.transactions.map((t, idx) => (idx === txIdx ? updatedTx : t))
+    );
+    state.spjPackages = sortSpjPackagesByBku(
+      updatedSpj && spjIdx !== -1
+        ? state.spjPackages.map((s, idx) => (idx === spjIdx ? updatedSpj : s))
+        : state.spjPackages,
+      state.transactions
+    );
 
     saveState(state);
     broadcastEvent('state:sync', {
@@ -408,7 +424,7 @@ async function startServer() {
 
     const spj = createSpjPackageFromTransaction(tx, state.school, state.spjPackages.length + 1);
     tx.spjId = spj.id;
-    state.spjPackages = [spj, ...state.spjPackages];
+    state.spjPackages = sortSpjPackagesByBku([spj, ...state.spjPackages], state.transactions);
     saveState(state);
 
     broadcastEvent('state:sync', {
@@ -445,7 +461,10 @@ async function startServer() {
     }
 
     if (created.length > 0) {
-      state.spjPackages = [...created, ...state.spjPackages];
+      state.spjPackages = sortSpjPackagesByBku(
+        [...created, ...state.spjPackages],
+        state.transactions
+      );
       saveState(state);
       broadcastEvent('state:sync', {
         transactions: state.transactions,
@@ -682,9 +701,12 @@ async function startServer() {
       id: r.id || `rapbs-imp-${Date.now()}-${i}`,
     }));
 
-    state.transactions = [...addedTxs, ...state.transactions];
+    state.transactions = sortBkuTransactions([...addedTxs, ...state.transactions]);
     state.rapbs = [...addedRapbs, ...state.rapbs];
-    state.spjPackages = [...addedSpjs, ...state.spjPackages];
+    state.spjPackages = sortSpjPackagesByBku(
+      [...addedSpjs, ...state.spjPackages],
+      state.transactions
+    );
     saveState(state);
 
     broadcastEvent('state:sync', {
@@ -761,11 +783,14 @@ async function startServer() {
       return;
     }
 
+    const restoredTxs = sortBkuTransactions(incoming.transactions);
+    const restoredSpjs = sortSpjPackagesByBku(incoming.spjPackages, restoredTxs);
+
     state = {
       school: incoming.school,
       rapbs: incoming.rapbs,
-      transactions: incoming.transactions,
-      spjPackages: incoming.spjPackages,
+      transactions: restoredTxs,
+      spjPackages: restoredSpjs,
       notifications: Array.isArray(incoming.notifications) ? incoming.notifications : [],
       activeRole: incoming.activeRole || 'bendahara',
     };
@@ -1108,7 +1133,7 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
         method: 'gemini_ai',
         documentType: parsedJson.documentType || (rapbsFileBase64 && bkuFileBase64 ? 'bundle' : docType || 'bku'),
         schoolPatch: cleanSchoolPatch,
-        transactions,
+        transactions: sortBkuTransactions(transactions),
         rapbsItems,
         warnings: [],
       });

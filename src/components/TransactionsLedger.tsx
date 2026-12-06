@@ -28,6 +28,7 @@ import {
   normalizeSpjLineItems,
   resolveFakturFormat,
   shiftIsoDate,
+  sortBkuTransactions,
   type TransactionUpdateInput,
 } from '../utils/bosLogic';
 import { GoogleDriveExportModal } from './GoogleDriveExportModal';
@@ -356,7 +357,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
   const filteredTransactions = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return transactions.filter((tx) => {
+    const matched = transactions.filter((tx) => {
       const spj = spjByTx.get(tx.id);
       if (filter === 'no_spj' && spj) return false;
       if (filter === 'has_spj' && !spj) return false;
@@ -368,6 +369,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
         tx.kodeRekening.toLowerCase().includes(q)
       );
     });
+    return sortBkuTransactions(matched);
   }, [transactions, spjByTx, filter, search]);
 
   const liveTaxPreview = computeTransactionTaxes(
