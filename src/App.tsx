@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   Menu,
   Settings,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import { BkuRapbsImporter } from './components/BkuRapbsImporter';
@@ -545,16 +544,25 @@ export default function App() {
       <div className="flex min-h-screen">
         {/* Sidebar Navigation (Desktop) */}
         <aside className="no-print hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-slate-900 text-slate-100 lg:flex">
-          <div className="border-b border-slate-800 px-6 py-5">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">
-                <ShieldCheck className="h-4.5 w-4.5" />
+          <div className="border-b border-slate-800 px-5 py-5">
+            <button
+              type="button"
+              onClick={() => navigateTo('home')}
+              className="block w-full text-left focus:outline-none"
+              aria-label="Kembali ke Beranda SI-BOSku"
+            >
+              <div className="flex items-center justify-center rounded-xl bg-white px-3 py-2 shadow-sm">
+                <img
+                  src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
+                  alt="Logo SI-BOSku"
+                  className="h-16 w-auto max-w-full object-contain"
+                />
               </div>
-              <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap">
+              <span className="mt-3 block font-display text-lg font-bold tracking-tight text-white whitespace-nowrap">
                 SI-BOSku
               </span>
-            </div>
-            <p className="mt-2 truncate text-xs text-slate-400">{school.namaSekolah}</p>
+            </button>
+            <p className="mt-1 truncate text-xs text-slate-400">{school.namaSekolah}</p>
             <p className="font-mono text-[11px] text-slate-500">
               NPSN {school.npsn} · TA {school.tahunAnggaran}
             </p>
@@ -590,16 +598,35 @@ export default function App() {
               onClick={() => setMobileNavOpen(false)}
             />
             <aside className="relative z-10 flex w-72 flex-col bg-slate-900 text-slate-100">
-              <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
-                <span className="font-display text-lg font-bold">SI-BOSku</span>
-                <button
-                  type="button"
-                  onClick={() => setMobileNavOpen(false)}
-                  aria-label="Tutup menu"
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-                >
-                  <X className="h-5 w-5" />
-                </button>
+              <div className="border-b border-slate-800 px-5 py-4">
+                <div className="flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('home')}
+                    className="flex-1 text-left focus:outline-none"
+                    aria-label="Kembali ke Beranda SI-BOSku"
+                  >
+                    <div className="flex items-center justify-center rounded-xl bg-white px-3 py-2">
+                      <img
+                        src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
+                        alt="Logo SI-BOSku"
+                        className="h-14 w-auto max-w-full object-contain"
+                      />
+                    </div>
+                    <span className="mt-2.5 block font-display text-lg font-bold tracking-tight text-white">
+                      SI-BOSku
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileNavOpen(false)}
+                    aria-label="Tutup menu"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                <p className="mt-1 truncate text-xs text-slate-400">{school.namaSekolah}</p>
               </div>
               <nav className="flex-1 space-y-1 p-3">
                 {NAV_ITEMS.map((item) => (
@@ -634,6 +661,18 @@ export default function App() {
                 className="rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-50 lg:hidden"
               >
                 <Menu className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('home')}
+                className="shrink-0 rounded-md focus:outline-none"
+                aria-label="Beranda SI-BOSku"
+              >
+                <img
+                  src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
+                  alt="Logo SI-BOSku"
+                  className="h-8 w-auto object-contain sm:h-9"
+                />
               </button>
               <div className="min-w-0">
                 <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg">

@@ -121,59 +121,71 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
     <div className="space-y-8">
       {/* Editorial Introduction & Primary Navigation */}
       <section className="rounded-xl border border-slate-200 bg-white p-6 sm:p-10">
-        <p className="text-xs font-medium tracking-wide text-slate-500">
-          SI-BOSku · {school.namaSekolah} · NPSN {school.npsn} · Tahun Anggaran {school.tahunAnggaran}
-        </p>
+        <div className="flex flex-col-reverse gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium tracking-wide text-slate-500">
+              SI-BOSku · {school.namaSekolah} · NPSN {school.npsn} · Tahun Anggaran {school.tahunAnggaran}
+            </p>
 
-        <h2
-          className="mt-3 max-w-3xl font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl"
-          style={{ textWrap: 'balance' }}
-        >
-          Aplikasi Administrasi &amp; Pelaporan Dokumen SPJ Dana BOS Sekolah
-        </h2>
+            <h2
+              className="mt-3 max-w-3xl font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl"
+              style={{ textWrap: 'balance' }}
+            >
+              Aplikasi Administrasi &amp; Pelaporan Dokumen SPJ Dana BOS Sekolah
+            </h2>
 
-        <div className="mt-5 max-w-[68ch] space-y-3 text-[15px] leading-relaxed text-slate-600">
-          <p>
-            <strong className="font-semibold text-slate-900">SI-BOSku</strong> adalah aplikasi kerja
-            administrasi keuangan sekolah yang membantu Bendahara Dana BOS, Kepala Sekolah, dan
-            Pengurus Barang menyusun dokumen Surat Pertanggungjawaban (SPJ) belanja secara tertib,
-            seragam, dan siap cetak.
-          </p>
-          <p>
-            Aplikasi ini menggabungkan pembacaan data Buku Kas Umum (BKU) dan RAPBS/RKAS dari file
-            PDF ARKAS, pencatatan transaksi beserta perhitungan pajaknya, pemantauan serapan anggaran,
-            hingga pembuatan otomatis paket dokumen Kuitansi, BAST, Nota Pesanan, dan Faktur dalam
-            format resmi berstandar margin cetak <span className="font-mono text-slate-800">2,54 cm</span>.
-          </p>
-        </div>
+            <div className="mt-5 max-w-[68ch] space-y-3 text-[15px] leading-relaxed text-slate-600">
+              <p>
+                <strong className="font-semibold text-slate-900">SI-BOSku</strong> adalah aplikasi kerja
+                administrasi keuangan sekolah yang membantu Bendahara Dana BOS, Kepala Sekolah, dan
+                Pengurus Barang menyusun dokumen Surat Pertanggungjawaban (SPJ) belanja secara tertib,
+                seragam, dan siap cetak.
+              </p>
+              <p>
+                Aplikasi ini menggabungkan pembacaan data Buku Kas Umum (BKU) dan RAPBS/RKAS dari file
+                PDF ARKAS, pencatatan transaksi beserta perhitungan pajaknya, pemantauan serapan anggaran,
+                hingga pembuatan otomatis paket dokumen Kuitansi, BAST, Nota Pesanan, dan Faktur dalam
+                format resmi berstandar margin cetak <span className="font-mono text-slate-800">2,54 cm</span>.
+              </p>
+            </div>
 
-        <div className="mt-7 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => onNavigate('overview')}
-            className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 whitespace-nowrap shrink-0"
-          >
-            <span>Buka Ringkasan Keuangan</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onNavigate('overview')}
+                className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 whitespace-nowrap shrink-0"
+              >
+                <span>Buka Ringkasan Keuangan</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('importer')}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
-          >
-            <FileUp className="h-4 w-4 text-teal-700" />
-            <span>Impor PDF BKU / RAPBS</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('importer')}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+              >
+                <FileUp className="h-4 w-4 text-teal-700" />
+                <span>Impor PDF BKU / RAPBS</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('documents')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-teal-700 transition-colors hover:text-teal-900 whitespace-nowrap shrink-0"
-          >
-            <span>Pratinjau Dokumen SPJ</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('documents')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-teal-700 transition-colors hover:text-teal-900 whitespace-nowrap shrink-0"
+              >
+                <span>Pratinjau Dokumen SPJ</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center justify-start lg:justify-end">
+            <img
+              src="/assets/aistudio/Logo_Profesional_SI-BOSku_bf797031.png"
+              alt="Logo Aplikasi SI-BOSku"
+              className="h-28 w-auto object-contain sm:h-36 lg:h-44"
+            />
+          </div>
         </div>
       </section>
 
