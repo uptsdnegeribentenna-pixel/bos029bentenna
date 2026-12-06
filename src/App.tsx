@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Menu,
   Settings,
+  Store,
   X,
 } from 'lucide-react';
 import { BkuRapbsImporter } from './components/BkuRapbsImporter';
@@ -19,6 +20,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { SchoolSettings } from './components/SchoolSettings';
 import { SpjDocumentPreview } from './components/SpjDocumentPreview';
 import { TransactionsLedger } from './components/TransactionsLedger';
+import { VendorsDirectory } from './components/VendorsDirectory';
 import { createInitialAppState, defaultSchoolProfile } from './data/seedData';
 import { isApiUnavailableError, safeParseJsonResponse } from './utils/httpUtils';
 import {
@@ -29,13 +31,17 @@ import {
 import {
   applyClearAllDataToState,
   applyCreateTransactionToState,
+  applyCreateVendorToState,
   applyDeleteTransactionToState,
+  applyDeleteVendorToState,
   applyGenerateAllSpjToState,
   applyGenerateSpjToState,
   applyImportCommitToState,
   applySavePdfArchiveToState,
   applySaveSchoolToState,
+  applySyncVendorsFromBkuToState,
   applyUpdateTransactionToState,
+  applyUpdateVendorToState,
   loadLocalState,
   saveLocalState,
 } from './utils/localBosStore';
@@ -55,6 +61,7 @@ import type {
   SpjDocumentPackage,
   SpjLineItem,
   UserRole,
+  VendorPartner,
   VerificationNotification,
 } from './types/bos';
 
@@ -62,6 +69,7 @@ const NAV_ITEMS: Array<{ id: ActiveView; label: string; icon: React.ReactNode }>
   { id: 'home', label: 'Beranda', icon: <Home className="h-4 w-4" /> },
   { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard className="h-4 w-4" /> },
   { id: 'ledger', label: 'Buku Kas & SPJ', icon: <BookOpen className="h-4 w-4" /> },
+  { id: 'vendors', label: 'Penyedia & Rekanan', icon: <Store className="h-4 w-4" /> },
   { id: 'importer', label: 'Impor BKU/RAPBS', icon: <FileUp className="h-4 w-4" /> },
   { id: 'documents', label: 'Dokumen SPJ', icon: <FileCheck2 className="h-4 w-4" /> },
   { id: 'settings', label: 'Pengaturan', icon: <Settings className="h-4 w-4" /> },
@@ -71,6 +79,7 @@ const VIEW_TITLES: Record<ActiveView, string> = {
   home: 'Beranda & Pengantar Aplikasi',
   overview: 'Ringkasan Pelaporan Dana BOS',
   ledger: 'Buku Kas Umum & Generator SPJ',
+  vendors: 'Data Penyedia Barang/Jasa & Rekanan',
   importer: 'Impor Otomatis BKU & RAPBS (PDF)',
   documents: 'Kuitansi, BAST, Nota Pesanan & Faktur',
   settings: 'Identitas Sekolah & Penandatangan',
@@ -84,6 +93,7 @@ export default function App() {
   const [rapbs, setRapbs] = useState<RapbsItem[]>([]);
   const [transactions, setTransactions] = useState<BkuTransaction[]>([]);
   const [spjPackages, setSpjPackages] = useState<SpjDocumentPackage[]>([]);
+  const [vendors, setVendors] = useState<VendorPartner[]>([]);
   const [notifications, setNotifications] = useState<VerificationNotification[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -102,16 +112,19 @@ export default function App() {
   const applyAppState = useCallback((next: BosAppState) => {
     const sortedTransactions = sortBkuTransactions(next.transactions);
     const sortedSpjPackages = sortSpjPackagesByBku(next.spjPackages, sortedTransactions);
+    const normalizedVendors = Array.isArray(next.vendors) ? next.vendors : [];
     const normalizedNext: BosAppState = {
       ...next,
       transactions: sortedTransactions,
       spjPackages: sortedSpjPackages,
+      vendors: normalizedVendors,
     };
     stateRef.current = normalizedNext;
     setSchool(normalizedNext.school);
     setRapbs(normalizedNext.rapbs);
     setTransactions(normalizedNext.transactions);
     setSpjPackages(normalizedNext.spjPackages);
+    setVendors(normalizedVendors);
     setNotifications(normalizedNext.notifications);
     setSelectedSpjId((prev) =>
       prev && normalizedNext.spjPackages.some((s) => s.id === prev)
@@ -148,6 +161,7 @@ export default function App() {
         rapbs: Array.isArray(data.rapbs) ? data.rapbs : [],
         transactions: Array.isArray(data.transactions) ? data.transactions : [],
         spjPackages: Array.isArray(data.spjPackages) ? data.spjPackages : [],
+        vendors: Array.isArray(data.vendors) ? data.vendors : [],
         notifications: Array.isArray(data.notifications) ? data.notifications : [],
         activeRole: stateRef.current.activeRole,
       };
@@ -192,6 +206,7 @@ export default function App() {
               rapbs: msg.payload.rapbs,
               transactions: msg.payload.transactions,
               spjPackages: msg.payload.spjPackages,
+              vendors: Array.isArray(msg.payload.vendors) ? msg.payload.vendors : stateRef.current.vendors,
               notifications: msg.payload.notifications,
               activeRole: stateRef.current.activeRole,
             });
@@ -202,8 +217,14 @@ export default function App() {
               rapbs: msg.payload.rapbs || stateRef.current.rapbs,
               transactions: msg.payload.transactions || stateRef.current.transactions,
               spjPackages: msg.payload.spjPackages || stateRef.current.spjPackages,
+              vendors: Array.isArray(msg.payload.vendors) ? msg.payload.vendors : stateRef.current.vendors,
               notifications: stateRef.current.notifications,
               activeRole: stateRef.current.activeRole,
+            });
+          } else if (msg.event === 'vendors:sync') {
+            applyAppState({
+              ...stateRef.current,
+              vendors: Array.isArray(msg.payload) ? msg.payload : [],
             });
           } else if (msg.event === 'school:updated') {
             applyAppState({ ...stateRef.current, school: msg.payload });
@@ -522,6 +543,102 @@ export default function App() {
     applyAppState(restored);
   };
 
+  const handleCreateVendor = async (payload: Omit<VendorPartner, 'id'>) => {
+    if (serverAvailable) {
+      try {
+        const resp = await fetch('/api/vendors', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await safeParseJsonResponse<{ vendors?: VendorPartner[] }>(resp);
+        if (Array.isArray(data.vendors)) {
+          applyAppState({ ...stateRef.current, vendors: data.vendors });
+        } else {
+          await fetchInitialState();
+        }
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    const res = applyCreateVendorToState(stateRef.current, payload);
+    applyAppState(res.nextState);
+  };
+
+  const handleUpdateVendor = async (
+    vendorId: string,
+    patch: Partial<Omit<VendorPartner, 'id'>>
+  ) => {
+    if (serverAvailable) {
+      try {
+        const resp = await fetch(`/api/vendors/${vendorId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+        const data = await safeParseJsonResponse<{ vendors?: VendorPartner[] }>(resp);
+        if (Array.isArray(data.vendors)) {
+          applyAppState({ ...stateRef.current, vendors: data.vendors });
+        } else {
+          await fetchInitialState();
+        }
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    const res = applyUpdateVendorToState(stateRef.current, vendorId, patch);
+    applyAppState(res.nextState);
+  };
+
+  const handleDeleteVendor = async (vendorId: string) => {
+    if (serverAvailable) {
+      try {
+        const resp = await fetch(`/api/vendors/${vendorId}`, {
+          method: 'DELETE',
+        });
+        const data = await safeParseJsonResponse<{ vendors?: VendorPartner[] }>(resp);
+        if (Array.isArray(data.vendors)) {
+          applyAppState({ ...stateRef.current, vendors: data.vendors });
+        } else {
+          await fetchInitialState();
+        }
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    applyAppState(applyDeleteVendorToState(stateRef.current, vendorId));
+  };
+
+  const handleSyncVendorsFromBku = async (): Promise<number> => {
+    if (serverAvailable) {
+      try {
+        const resp = await fetch('/api/vendors/sync-from-bku', { method: 'POST' });
+        const data = await safeParseJsonResponse<{
+          addedCount?: number;
+          vendors?: VendorPartner[];
+        }>(resp);
+        if (Array.isArray(data.vendors)) {
+          applyAppState({ ...stateRef.current, vendors: data.vendors });
+        } else {
+          await fetchInitialState();
+        }
+        return Number(data.addedCount || 0);
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    const res = applySyncVendorsFromBkuToState(stateRef.current);
+    applyAppState(res.nextState);
+    return res.addedCount;
+  };
+
   const handleMarkAllNotificationsRead = async () => {
     const nextNotifications = stateRef.current.notifications.map((n) => ({ ...n, read: true }));
     applyAppState({ ...stateRef.current, notifications: nextNotifications });
@@ -745,6 +862,7 @@ export default function App() {
                       rapbs={rapbs}
                       transactions={transactions}
                       spjPackages={spjPackages}
+                      vendors={vendors}
                       onNavigate={navigateTo}
                     />
                   )}
@@ -763,6 +881,7 @@ export default function App() {
                       transactions={transactions}
                       spjPackages={spjPackages}
                       rapbs={rapbs}
+                      vendors={vendors}
                       onCreateTransaction={handleCreateTransaction}
                       onUpdateTransaction={handleUpdateTransaction}
                       onDeleteTransaction={handleDeleteTransaction}
@@ -771,6 +890,16 @@ export default function App() {
                       onGenerateAllSpj={handleGenerateAllSpj}
                       onOpenSpjDocument={(spjId) => navigateTo('documents', spjId)}
                       onSavePdfArchive={handleSavePdfArchive}
+                    />
+                  )}
+                  {activeView === 'vendors' && (
+                    <VendorsDirectory
+                      vendors={vendors}
+                      transactions={transactions}
+                      onCreateVendor={handleCreateVendor}
+                      onUpdateVendor={handleUpdateVendor}
+                      onDeleteVendor={handleDeleteVendor}
+                      onSyncFromBku={handleSyncVendorsFromBku}
                     />
                   )}
                   {activeView === 'importer' && (
@@ -795,6 +924,7 @@ export default function App() {
                         rapbs,
                         transactions,
                         spjPackages,
+                        vendors,
                         notifications,
                         activeRole,
                       }}

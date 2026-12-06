@@ -8,6 +8,7 @@ import {
   HardDriveDownload,
   Printer,
   Settings,
+  Store,
 } from 'lucide-react';
 import type {
   ActiveView,
@@ -15,6 +16,7 @@ import type {
   RapbsItem,
   SchoolProfile,
   SpjDocumentPackage,
+  VendorPartner,
 } from '../types/bos';
 import { formatRupiah } from '../utils/bosLogic';
 
@@ -23,6 +25,7 @@ interface HomeWelcomePageProps {
   rapbs: RapbsItem[];
   transactions: BkuTransaction[];
   spjPackages: SpjDocumentPackage[];
+  vendors?: VendorPartner[];
   onNavigate: (view: ActiveView, spjId?: string) => void;
 }
 
@@ -112,6 +115,7 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
   rapbs,
   transactions,
   spjPackages,
+  vendors = [],
   onNavigate,
 }) => {
   const totalPaguRapbs = rapbs.reduce((sum, item) => sum + item.jumlahPagu, 0);
@@ -170,6 +174,15 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
 
               <button
                 type="button"
+                onClick={() => onNavigate('vendors')}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+              >
+                <Store className="h-4 w-4 text-teal-700" />
+                <span>Input Penyedia / Rekanan</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => onNavigate('documents')}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-teal-700 transition-colors hover:text-teal-900 whitespace-nowrap shrink-0"
               >
@@ -192,7 +205,7 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
       {/* Live Workspace Summary Strip (Single-level hairline divided) */}
       <section
         aria-label="Kondisi Data Tersimpan Saat Ini"
-        className="grid grid-cols-1 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+        className="grid grid-cols-1 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white sm:grid-cols-2 lg:grid-cols-4 sm:divide-x sm:divide-y-0"
       >
         <button
           type="button"
@@ -220,6 +233,21 @@ export const HomeWelcomePage: React.FC<HomeWelcomePageProps> = ({
           </p>
           <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-teal-700 group-hover:underline">
             <span>Kelola transaksi &amp; rincian belanja</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('vendors')}
+          className="group p-5 text-left transition-colors hover:bg-slate-50/80"
+        >
+          <p className="text-xs font-medium text-slate-500">Penyedia &amp; Rekanan</p>
+          <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-slate-900">
+            {vendors.length} Rekanan
+          </p>
+          <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-teal-700 group-hover:underline">
+            <span>Input PT/CV/Toko, Alamat &amp; NPWP</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </p>
         </button>

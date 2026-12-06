@@ -11,6 +11,7 @@ import type {
   SpjLineItem,
   SpjStatus,
   UserRole,
+  VendorPartner,
   VerificationNotification,
 } from '../types/bos';
 import {
@@ -53,6 +54,7 @@ export function loadLocalState(): BosAppState {
             ...parsed,
             transactions: sortedTxs,
             spjPackages: sortedSpjs,
+            vendors: Array.isArray(parsed.vendors) ? parsed.vendors : [],
           };
         }
       }
@@ -210,6 +212,7 @@ export function applyImportCommitToState(
     rapbs: [...addedRapbs, ...baseRapbs],
     transactions: sortedTransactions,
     spjPackages: sortedSpjPackages,
+    vendors: Array.isArray(state.vendors) ? state.vendors : [],
     notifications,
     activeRole: state.activeRole,
   };
@@ -611,3 +614,102 @@ export function applySaveSchoolToState(
     spjPackages,
   };
 }
+
+export function applyCreateVendorToState(
+  state: BosAppState,
+  payload: Omit<VendorPartner, 'id'>
+): { nextState: BosAppState; vendor: VendorPartner } {
+  const vendor: VendorPartner = {
+    id: `vendor-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    namaUsaha: payload.namaUsaha.trim(),
+    namaPenerima: payload.namaPenerima.trim(),
+    alamat: payload.alamat.trim(),
+    npwp: payload.npwp.trim() || '-',
+  };
+  const currentVendors = Array.isArray(state.vendors) ? state.vendors : [];
+  return {
+    nextState: {
+      ...state,
+      vendors: [...currentVendors, vendor],
+    },
+    vendor,
+  };
+}
+
+export function applyUpdateVendorToState(
+  state: BosAppState,
+  vendorId: string,
+  patch: Partial<Omit<VendorPartner, 'id'>>
+): { nextState: BosAppState; vendor: VendorPartner | null } {
+  const currentVendors = Array.isArray(state.vendors) ? state.vendors : [];
+  const idx = currentVendors.findIndex((v) => v.id === vendorId);
+  if (idx === -1) return { nextState: state, vendor: null };
+
+  const existing = currentVendors[idx];
+  const updated: VendorPartner = {
+    ...existing,
+    namaUsaha: patch.namaUsaha !== undefined ? patch.namaUsaha.trim() : existing.namaUsaha,
+    namaPenerima:
+      patch.namaPenerima !== undefined ? patch.namaPenerima.trim() : existing.namaPenerima,
+    alamat: patch.alamat !== undefined ? patch.alamat.trim() : existing.alamat,
+    npwp: patch.npwp !== undefined ? patch.npwp.trim() || '-' : existing.npwp,
+  };
+
+  return {
+    nextState: {
+      ...state,
+      vendors: currentVendors.map((v, i) => (i === idx ? updated : v)),
+    },
+    vendor: updated,
+  };
+}
+
+export function applyDeleteVendorToState(
+  state: BosAppState,
+  vendorId: string
+): BosAppState {
+  const currentVendors = Array.isArray(state.vendors) ? state.vendors : [];
+  return {
+    ...state,
+    vendors: currentVendors.filter((v) => v.id !== vendorId),
+  };
+}
+
+export function applySyncVendorsFromBkuToState(state: BosAppState): {
+  nextState: BosAppState;
+  addedCount: number;
+} {
+  const currentVendors = Array.isArray(state.vendors) ? state.vendors : [];
+  const existingNames = new Set(
+    currentVendors.flatMap((v) => [
+      v.namaUsaha.trim().toLowerCase(),
+      v.namaPenerima.trim().toLowerCase(),
+    ]).filter(Boolean)
+  );
+
+  const added: VendorPartner[] = [];
+  for (const tx of state.transactions) {
+    const nama = (tx.penerima || '').trim();
+    if (!nama) continue;
+    const key = nama.toLowerCase();
+    if (existingNames.has(key)) continue;
+    existingNames.add(key);
+
+    added.push({
+      id: `vendor-bku-${Date.now()}-${added.length + 1}`,
+      namaUsaha: nama,
+      namaPenerima: nama,
+      alamat: (tx.alamatPenerima || '').trim() || '-',
+      npwp: (tx.npwpPenerima || '').trim() || '-',
+    });
+  }
+
+  return {
+    nextState: {
+      ...state,
+      vendors: [...currentVendors, ...added],
+    },
+    addedCount: added.length,
+  };
+}
+

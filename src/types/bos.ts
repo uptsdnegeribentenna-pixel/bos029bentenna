@@ -1,4 +1,11 @@
-export type ActiveView = 'home' | 'overview' | 'ledger' | 'importer' | 'documents' | 'settings';
+export type ActiveView =
+  | 'home'
+  | 'overview'
+  | 'ledger'
+  | 'importer'
+  | 'documents'
+  | 'vendors'
+  | 'settings';
 
 export type UserRole = 'bendahara' | 'kepala_sekolah' | 'verifikator';
 
@@ -177,11 +184,20 @@ export interface RapbsMatchSummary {
   transactionCount: number;
 }
 
+export interface VendorPartner {
+  id: string;
+  namaUsaha: string;
+  namaPenerima: string;
+  alamat: string;
+  npwp: string;
+}
+
 export interface BosAppState {
   school: SchoolProfile;
   rapbs: RapbsItem[];
   transactions: BkuTransaction[];
   spjPackages: SpjDocumentPackage[];
+  vendors?: VendorPartner[];
   notifications: VerificationNotification[];
   activeRole: UserRole;
 }

@@ -19,6 +19,7 @@ import type {
   SpjDocumentPackage,
   SpjStatus,
   UserRole,
+  VendorPartner,
   VerificationNotification,
 } from './src/types/bos';
 import {
@@ -68,6 +69,7 @@ function loadState(): BosAppState {
           ...parsed,
           transactions: sortedTransactions,
           spjPackages: sortedSpjs,
+          vendors: Array.isArray(parsed.vendors) ? parsed.vendors : [],
         };
       }
     } catch {
@@ -137,6 +139,7 @@ async function startServer() {
           rapbs: state.rapbs,
           transactions: state.transactions,
           spjPackages: state.spjPackages,
+          vendors: state.vendors || [],
           notifications: state.notifications,
         },
         timestamp: new Date().toISOString(),
@@ -187,6 +190,7 @@ async function startServer() {
       rapbs: state.rapbs,
       transactions: state.transactions,
       spjPackages: state.spjPackages,
+      vendors: state.vendors || [],
       notifications: state.notifications,
     });
   });
@@ -757,6 +761,93 @@ async function startServer() {
     res.json({ notifications: state.notifications });
   });
 
+  app.post('/api/vendors', (req, res) => {
+    const body = req.body as Partial<VendorPartner>;
+    if (!body?.namaUsaha?.trim() && !body?.namaPenerima?.trim()) {
+      res.status(400).json({ error: 'Nama PT/CV/Toko atau Nama Penerima wajib diisi.' });
+      return;
+    }
+    const vendor: VendorPartner = {
+      id: `vendor-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      namaUsaha: (body.namaUsaha || body.namaPenerima || '').trim(),
+      namaPenerima: (body.namaPenerima || body.namaUsaha || '').trim(),
+      alamat: (body.alamat || '').trim(),
+      npwp: (body.npwp || '').trim() || '-',
+    };
+    state.vendors = [...(state.vendors || []), vendor];
+    saveState(state);
+    broadcastEvent('vendors:sync', state.vendors);
+    res.status(201).json({ vendor, vendors: state.vendors });
+  });
+
+  app.put('/api/vendors/:id', (req, res) => {
+    const { id } = req.params;
+    const current = state.vendors || [];
+    const idx = current.findIndex((v) => v.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Data penyedia/rekanan tidak ditemukan.' });
+      return;
+    }
+    const body = req.body as Partial<VendorPartner>;
+    const existing = current[idx];
+    const updated: VendorPartner = {
+      ...existing,
+      namaUsaha: body.namaUsaha !== undefined ? body.namaUsaha.trim() : existing.namaUsaha,
+      namaPenerima:
+        body.namaPenerima !== undefined ? body.namaPenerima.trim() : existing.namaPenerima,
+      alamat: body.alamat !== undefined ? body.alamat.trim() : existing.alamat,
+      npwp: body.npwp !== undefined ? body.npwp.trim() || '-' : existing.npwp,
+    };
+    state.vendors = current.map((v, i) => (i === idx ? updated : v));
+    saveState(state);
+    broadcastEvent('vendors:sync', state.vendors);
+    res.json({ vendor: updated, vendors: state.vendors });
+  });
+
+  app.delete('/api/vendors/:id', (req, res) => {
+    const { id } = req.params;
+    const current = state.vendors || [];
+    if (!current.some((v) => v.id === id)) {
+      res.status(404).json({ error: 'Data penyedia/rekanan tidak ditemukan.' });
+      return;
+    }
+    state.vendors = current.filter((v) => v.id !== id);
+    saveState(state);
+    broadcastEvent('vendors:sync', state.vendors);
+    res.json({ deletedId: id, vendors: state.vendors });
+  });
+
+  app.post('/api/vendors/sync-from-bku', (_req, res) => {
+    const current = state.vendors || [];
+    const existingNames = new Set(
+      current
+        .flatMap((v) => [
+          v.namaUsaha.trim().toLowerCase(),
+          v.namaPenerima.trim().toLowerCase(),
+        ])
+        .filter(Boolean)
+    );
+    const added: VendorPartner[] = [];
+    for (const tx of state.transactions) {
+      const nama = (tx.penerima || '').trim();
+      if (!nama) continue;
+      const key = nama.toLowerCase();
+      if (existingNames.has(key)) continue;
+      existingNames.add(key);
+      added.push({
+        id: `vendor-bku-${Date.now()}-${added.length + 1}`,
+        namaUsaha: nama,
+        namaPenerima: nama,
+        alamat: (tx.alamatPenerima || '').trim() || '-',
+        npwp: (tx.npwpPenerima || '').trim() || '-',
+      });
+    }
+    state.vendors = [...current, ...added];
+    saveState(state);
+    broadcastEvent('vendors:sync', state.vendors);
+    res.json({ addedCount: added.length, vendors: state.vendors });
+  });
+
   app.post('/api/reset-demo', (_req, res) => {
     state = createInitialAppState();
     saveState(state);
@@ -765,6 +856,7 @@ async function startServer() {
       rapbs: state.rapbs,
       transactions: state.transactions,
       spjPackages: state.spjPackages,
+      vendors: state.vendors || [],
       notifications: state.notifications,
     });
     res.json({ ok: true });
@@ -791,6 +883,7 @@ async function startServer() {
       rapbs: incoming.rapbs,
       transactions: restoredTxs,
       spjPackages: restoredSpjs,
+      vendors: Array.isArray(incoming.vendors) ? incoming.vendors : [],
       notifications: Array.isArray(incoming.notifications) ? incoming.notifications : [],
       activeRole: incoming.activeRole || 'bendahara',
     };
@@ -800,6 +893,7 @@ async function startServer() {
       rapbs: state.rapbs,
       transactions: state.transactions,
       spjPackages: state.spjPackages,
+      vendors: state.vendors || [],
       notifications: state.notifications,
     });
     res.json({ ok: true });

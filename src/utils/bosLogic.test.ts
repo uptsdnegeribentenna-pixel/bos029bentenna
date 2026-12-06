@@ -960,3 +960,70 @@ test('sortBkuTransactions and state mutations automatically order tanggal and no
     ['BKU00', 'BKU01', 'BKU02', 'BKU02B', 'BKU03']
   );
 });
+
+test('VendorPartner CRUD and sync-from-BKU deduplicate and persist across imports', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const {
+    applyCreateVendorToState,
+    applyDeleteVendorToState,
+    applyImportCommitToState,
+    applySyncVendorsFromBkuToState,
+    applyUpdateVendorToState,
+  } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const baseCount = initial.vendors?.length || 0;
+  assert.ok(baseCount >= 1);
+
+  const created = applyCreateVendorToState(initial, {
+    namaUsaha: 'CV Pustaka Edukasi Mandiri',
+    namaPenerima: 'Hendra Wijaya',
+    alamat: 'Jl. Pendidikan No. 45, Baebunta',
+    npwp: '',
+  });
+  assert.equal(created.vendor.npwp, '-');
+  assert.equal(created.nextState.vendors?.length, baseCount + 1);
+
+  const updated = applyUpdateVendorToState(created.nextState, created.vendor.id, {
+    npwp: '09.123.456.7-801.000',
+    alamat: 'Jl. Pendidikan No. 99, Luwu Utara',
+  });
+  assert.equal(updated.vendor?.npwp, '09.123.456.7-801.000');
+  assert.equal(updated.vendor?.alamat, 'Jl. Pendidikan No. 99, Luwu Utara');
+
+  // Ensure importing BKU/RAPBS preserves vendors
+  const afterImport = applyImportCommitToState(updated.nextState, {
+    transactions: [
+      {
+        ...initial.transactions[0],
+        id: 'tx-sync-1',
+        noBukti: 'BKU90',
+        penerima: 'CV Pustaka Edukasi Mandiri',
+        alamatPenerima: 'Jl. Lain',
+        npwpPenerima: '-',
+      },
+      {
+        ...initial.transactions[0],
+        id: 'tx-sync-2',
+        noBukti: 'BKU91',
+        penerima: 'Toko Sinar Baru',
+        alamatPenerima: 'Jl. Poros Trans Sulawesi',
+        npwpPenerima: '12.345.678.9-801.000',
+      },
+    ],
+    rapbsItems: [],
+    autoGenerateSpj: false,
+    replaceExisting: false,
+  });
+  assert.equal(afterImport.nextState.vendors?.length, baseCount + 1);
+
+  const synced = applySyncVendorsFromBkuToState(afterImport.nextState);
+  assert.equal(synced.addedCount, 1);
+  const sinarBaru = synced.nextState.vendors?.find((v) => v.namaUsaha === 'Toko Sinar Baru');
+  assert.ok(sinarBaru);
+  assert.equal(sinarBaru.alamat, 'Jl. Poros Trans Sulawesi');
+
+  const deleted = applyDeleteVendorToState(synced.nextState, created.vendor.id);
+  assert.ok(!deleted.vendors?.some((v) => v.id === created.vendor.id));
+});
+

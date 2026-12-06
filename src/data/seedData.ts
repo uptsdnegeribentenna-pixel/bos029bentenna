@@ -4,6 +4,7 @@ import type {
   RapbsItem,
   SchoolProfile,
   SpjDocumentPackage,
+  VendorPartner,
   VerificationNotification,
 } from '../types/bos';
 import { computeDocumentFingerprint, terbilang } from '../utils/bosLogic';
@@ -338,12 +339,44 @@ export const seedNotifications: VerificationNotification[] = [
   },
 ];
 
+export const seedVendors: VendorPartner[] = [
+  {
+    id: 'vendor-1',
+    namaUsaha: 'Toko Lestari',
+    namaPenerima: 'Lestari Putri',
+    alamat: 'Jl. Trans Sulawesi Kel. Salassa Kec. Baebunta',
+    npwp: '01.482.910.4-015.000',
+  },
+  {
+    id: 'vendor-2',
+    namaUsaha: 'PT Penerbit Pelita Ilmu',
+    namaPenerima: 'Hendra Wijaya',
+    alamat: 'Jl. Lamaranginang Kec. Masamba',
+    npwp: '02.771.409.2-017.000',
+  },
+  {
+    id: 'vendor-3',
+    namaUsaha: 'Basmadia Teknik',
+    namaPenerima: 'Basmadia',
+    alamat: 'Jl. Trans Sulawesi Desa Baebunta',
+    npwp: '03.112.884.1-012.000',
+  },
+  {
+    id: 'vendor-4',
+    namaUsaha: 'Rinjani Komputer',
+    namaPenerima: 'Arif Rahman',
+    alamat: 'Jl. Moh. Hatta, Masamba',
+    npwp: '01.908.342.7-014.000',
+  },
+];
+
 export function createInitialAppState(): BosAppState {
   return {
     school: defaultSchoolProfile,
     rapbs: seedRapbs,
     transactions: seedTransactions,
     spjPackages: seedSpjPackages,
+    vendors: seedVendors,
     notifications: seedNotifications,
     activeRole: 'bendahara',
   };

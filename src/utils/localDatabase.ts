@@ -184,6 +184,7 @@ export function parseDatabaseBackupJson(rawText: string): {
       return {
         state: {
           ...env.data,
+          vendors: Array.isArray(env.data.vendors) ? env.data.vendors : [],
           notifications: Array.isArray(env.data.notifications)
             ? env.data.notifications
             : [],
@@ -198,6 +199,7 @@ export function parseDatabaseBackupJson(rawText: string): {
     return {
       state: {
         ...parsed,
+        vendors: Array.isArray(parsed.vendors) ? parsed.vendors : [],
         notifications: Array.isArray(parsed.notifications)
           ? parsed.notifications
           : [],

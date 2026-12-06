@@ -18,6 +18,7 @@ import type {
   RapbsItem,
   SpjDocumentPackage,
   SpjLineItem,
+  VendorPartner,
 } from '../types/bos';
 import {
   computeTransactionTaxes,
@@ -60,6 +61,7 @@ interface TransactionsLedgerProps {
   transactions: BkuTransaction[];
   spjPackages: SpjDocumentPackage[];
   rapbs: RapbsItem[];
+  vendors?: VendorPartner[];
   onCreateTransaction: (payload: {
     tanggal: string;
     noBukti: string;
@@ -104,6 +106,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   transactions,
   spjPackages,
   rapbs,
+  vendors = [],
   onCreateTransaction,
   onUpdateTransaction,
   onDeleteTransaction,
@@ -145,6 +148,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [penerima, setPenerima] = useState('');
   const [alamatPenerima, setAlamatPenerima] = useState('');
   const [npwpPenerima, setNpwpPenerima] = useState('');
+  const [selectedVendorId, setSelectedVendorId] = useState('');
   const [jumlahBruto, setJumlahBruto] = useState('');
   const [jenisBelanja, setJenisBelanja] = useState<JenisBelanja>('barang');
   const [fakturFormat, setFakturFormat] = useState<FakturFormat>('faktur_belanja');
@@ -164,10 +168,56 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
   const uniqueRapbsOptions = useMemo(() => deduplicateRapbsOptions(rapbs), [rapbs]);
 
+  const selectedVendor = useMemo(
+    () => vendors.find((v) => v.id === selectedVendorId) || null,
+    [vendors, selectedVendorId]
+  );
+
+  const vendorNameSuggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const v of vendors) {
+      for (const candidate of [v.namaUsaha, v.namaPenerima]) {
+        const clean = (candidate || '').trim();
+        if (!clean || seen.has(clean.toLowerCase())) continue;
+        seen.add(clean.toLowerCase());
+        list.push(clean);
+      }
+    }
+    return list;
+  }, [vendors]);
+
+  const vendorAddressSuggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ id: string; label: string; alamat: string; vendor: VendorPartner }> = [];
+    for (const v of vendors) {
+      const clean = (v.alamat || '').trim();
+      if (!clean || clean === '-' || seen.has(clean.toLowerCase())) continue;
+      seen.add(clean.toLowerCase());
+      list.push({
+        id: v.id,
+        label: v.namaUsaha ? `${v.namaUsaha} — ${clean}` : clean,
+        alamat: clean,
+        vendor: v,
+      });
+    }
+    return list;
+  }, [vendors]);
+
+  const handleSelectVendor = (vendorId: string) => {
+    setSelectedVendorId(vendorId);
+    const chosen = vendors.find((v) => v.id === vendorId);
+    if (!chosen) return;
+    setPenerima(chosen.namaUsaha || chosen.namaPenerima);
+    setAlamatPenerima(chosen.alamat && chosen.alamat !== '-' ? chosen.alamat : '');
+    setNpwpPenerima(chosen.npwp && chosen.npwp !== '-' ? chosen.npwp : '');
+  };
+
   const openCreateModal = () => {
     const defaultDate = '2026-03-20';
     setEditingTx(null);
     setFormError(null);
+    setSelectedVendorId('');
     setTanggal(defaultDate);
     setTanggalLunasBayar(defaultDate);
     setNoBukti('');
@@ -259,6 +309,12 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     setPenerima(tx.penerima);
     setAlamatPenerima(tx.alamatPenerima || '');
     setNpwpPenerima(tx.npwpPenerima && tx.npwpPenerima !== '-' ? tx.npwpPenerima : '');
+    const matchedVendor = vendors.find(
+      (v) =>
+        v.namaUsaha.trim().toLowerCase() === tx.penerima.trim().toLowerCase() ||
+        v.namaPenerima.trim().toLowerCase() === tx.penerima.trim().toLowerCase()
+    );
+    setSelectedVendorId(matchedVendor?.id || '');
     setJumlahBruto(String(tx.jumlahBruto));
     setJenisBelanja(tx.jenisBelanja);
     setFakturFormat(linkedSpj?.fakturFormat || tx.fakturFormat || resolveFakturFormat(tx));
@@ -1006,6 +1062,36 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 />
               </div>
 
+              {vendors.length > 0 && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                  <label
+                    htmlFor="tx-vendor-select"
+                    className="mb-1 block text-xs font-medium text-slate-700"
+                  >
+                    Pilih Penyedia / Rekanan Tersimpan (Opsional)
+                  </label>
+                  <select
+                    id="tx-vendor-select"
+                    value={selectedVendorId}
+                    onChange={(e) => handleSelectVendor(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  >
+                    <option value="">
+                      — Pilih PT/CV/Toko/Penerima untuk mengisi otomatis nama, alamat &amp; NPWP —
+                    </option>
+                    {vendors.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.namaUsaha}
+                        {v.namaPenerima && v.namaPenerima !== v.namaUsaha
+                          ? ` (${v.namaPenerima})`
+                          : ''}
+                        {v.alamat && v.alamat !== '-' ? ` — ${v.alamat}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="tx-penerima" className="mb-1 block text-xs font-medium text-slate-700">
@@ -1014,11 +1100,57 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   <input
                     id="tx-penerima"
                     type="text"
+                    list="tx-vendor-penerima-list"
                     value={penerima}
-                    onChange={(e) => setPenerima(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPenerima(val);
+                      const exact = vendors.find(
+                        (v) =>
+                          v.namaUsaha.trim().toLowerCase() === val.trim().toLowerCase() ||
+                          v.namaPenerima.trim().toLowerCase() === val.trim().toLowerCase()
+                      );
+                      if (exact) {
+                        setSelectedVendorId(exact.id);
+                        if (exact.alamat && exact.alamat !== '-') {
+                          setAlamatPenerima(exact.alamat);
+                        }
+                        if (exact.npwp && exact.npwp !== '-') {
+                          setNpwpPenerima(exact.npwp);
+                        }
+                      }
+                    }}
                     placeholder="Contoh: CV Cerdas Mandiri"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                   />
+                  {vendorNameSuggestions.length > 0 && (
+                    <datalist id="tx-vendor-penerima-list">
+                      {vendorNameSuggestions.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                  )}
+                  {selectedVendor &&
+                    selectedVendor.namaPenerima &&
+                    selectedVendor.namaPenerima !== selectedVendor.namaUsaha && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setPenerima(selectedVendor.namaUsaha)}
+                          className="font-medium text-teal-700 hover:underline"
+                        >
+                          Pakai PT/Toko: {selectedVendor.namaUsaha}
+                        </button>
+                        <span className="text-slate-300">·</span>
+                        <button
+                          type="button"
+                          onClick={() => setPenerima(selectedVendor.namaPenerima)}
+                          className="font-medium text-teal-700 hover:underline"
+                        >
+                          Pakai Penerima: {selectedVendor.namaPenerima}
+                        </button>
+                      </div>
+                    )}
                 </div>
                 <div>
                   <label htmlFor="tx-bruto" className="mb-1 block text-xs font-medium text-slate-700">
@@ -1523,14 +1655,58 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   <label htmlFor="tx-alamat" className="mb-1 block text-xs font-medium text-slate-700">
                     {fakturFormat === 'faktur_belanja' ? 'Alamat Rekanan' : 'Alamat / Unit Kerja Penerima'}
                   </label>
+                  {vendorAddressSuggestions.length > 0 && (
+                    <select
+                      id="tx-alamat-select"
+                      aria-label="Pilih alamat penyedia tersimpan"
+                      value={
+                        vendorAddressSuggestions.some((a) => a.alamat === alamatPenerima.trim())
+                          ? alamatPenerima.trim()
+                          : ''
+                      }
+                      onChange={(e) => {
+                        const chosenAddr = e.target.value;
+                        if (!chosenAddr) return;
+                        setAlamatPenerima(chosenAddr);
+                        const matched = vendorAddressSuggestions.find(
+                          (a) => a.alamat === chosenAddr
+                        )?.vendor;
+                        if (matched) {
+                          setSelectedVendorId(matched.id);
+                          if (!penerima.trim()) {
+                            setPenerima(matched.namaUsaha || matched.namaPenerima);
+                          }
+                          if (!npwpPenerima.trim() && matched.npwp && matched.npwp !== '-') {
+                            setNpwpPenerima(matched.npwp);
+                          }
+                        }
+                      }}
+                      className="mb-2 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 focus:border-teal-600 focus:outline-none"
+                    >
+                      <option value="">— Pilih Alamat Penyedia Tersimpan —</option>
+                      {vendorAddressSuggestions.map((opt) => (
+                        <option key={opt.id} value={opt.alamat}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     id="tx-alamat"
                     type="text"
+                    list="tx-vendor-alamat-list"
                     value={alamatPenerima}
                     onChange={(e) => setAlamatPenerima(e.target.value)}
                     placeholder="Jl. Pendidikan No. 5"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                   />
+                  {vendorAddressSuggestions.length > 0 && (
+                    <datalist id="tx-vendor-alamat-list">
+                      {vendorAddressSuggestions.map((opt) => (
+                        <option key={opt.id} value={opt.alamat} />
+                      ))}
+                    </datalist>
+                  )}
                 </div>
                 <div>
                   <label htmlFor="tx-npwp" className="mb-1 block text-xs font-medium text-slate-700">
