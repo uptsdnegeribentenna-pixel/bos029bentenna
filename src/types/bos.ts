@@ -90,6 +90,8 @@ export interface BkuTransaction {
   pph21: number;
   pph22: number;
   pph23: number;
+  ppd?: number;
+  pajakManual?: boolean;
   jumlahNetto: number;
   jenisBelanja: JenisBelanja;
   fakturFormat?: FakturFormat;
@@ -146,6 +148,8 @@ export interface SpjDocumentPackage {
   pph21: number;
   pph22: number;
   pph23: number;
+  ppd?: number;
+  pajakManual?: boolean;
   jumlahNetto: number;
   terbilang: string;
   status: SpjStatus;

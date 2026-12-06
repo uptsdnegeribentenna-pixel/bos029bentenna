@@ -243,6 +243,12 @@ export function applyCreateTransactionToState(
     nomorBast?: string;
     tanggalBast?: string;
     tanggalLunasBayar?: string;
+    ppn?: number;
+    pph21?: number;
+    pph22?: number;
+    pph23?: number;
+    ppd?: number;
+    pajakManual?: boolean;
   }
 ): {
   nextState: BosAppState;
@@ -270,12 +276,31 @@ export function applyCreateTransactionToState(
   const fakturFormat =
     payload.fakturFormat ||
     resolveFakturFormat({ fakturFormat: undefined, uraian: payload.uraian });
+  const hasExplicitManual =
+    Boolean(payload.pajakManual) ||
+    payload.ppn !== undefined ||
+    payload.pph21 !== undefined ||
+    payload.pph22 !== undefined ||
+    payload.pph23 !== undefined ||
+    payload.ppd !== undefined;
+  const useManualTax = payload.pajakManual !== undefined ? payload.pajakManual : hasExplicitManual;
+
   const tax = computeTransactionTaxes(
     bruto,
     payload.jenisBelanja,
     Boolean(payload.npwpPenerima && payload.npwpPenerima !== '-'),
     fakturFormat,
-    normalizedItems
+    normalizedItems,
+    useManualTax
+      ? {
+          pajakManual: true,
+          ppn: payload.ppn,
+          pph21: payload.pph21,
+          pph22: payload.pph22,
+          pph23: payload.pph23,
+          ppd: payload.ppd,
+        }
+      : undefined
   );
 
   const tx: BkuTransaction = {
@@ -293,6 +318,8 @@ export function applyCreateTransactionToState(
     pph21: tax.pph21,
     pph22: tax.pph22,
     pph23: tax.pph23,
+    ppd: tax.ppd,
+    pajakManual: useManualTax,
     jumlahNetto: tax.netto,
     jenisBelanja: payload.jenisBelanja,
     fakturFormat,

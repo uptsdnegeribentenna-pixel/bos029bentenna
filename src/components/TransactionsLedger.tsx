@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  Calculator,
   CheckCircle2,
   CloudUpload,
   FilePlus2,
@@ -30,6 +31,7 @@ import {
   resolveFakturFormat,
   shiftIsoDate,
   sortBkuTransactions,
+  sumTransactionTaxes,
   type TransactionUpdateInput,
 } from '../utils/bosLogic';
 import { GoogleDriveExportModal } from './GoogleDriveExportModal';
@@ -83,6 +85,12 @@ interface TransactionsLedgerProps {
     nomorBast?: string;
     tanggalBast?: string;
     tanggalLunasBayar?: string;
+    ppn?: number;
+    pph21?: number;
+    pph22?: number;
+    pph23?: number;
+    ppd?: number;
+    pajakManual?: boolean;
   }) => Promise<void>;
   onUpdateTransaction: (
     transactionId: string,
@@ -155,6 +163,12 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [fakturFormatTouched, setFakturFormatTouched] = useState(false);
   const [items, setItems] = useState<SpjLineItem[]>([]);
   const [customSatuanRows, setCustomSatuanRows] = useState<Record<number, boolean>>({});
+  const [pajakManual, setPajakManual] = useState(false);
+  const [manualPphType, setManualPphType] = useState<'pph22' | 'pph23' | 'pph21'>('pph22');
+  const [manualPphValue, setManualPphValue] = useState('0');
+  const [manualPpdValue, setManualPpdValue] = useState('0');
+  const [manualPpnValue, setManualPpnValue] = useState('0');
+  const taxSectionRef = useRef<HTMLDivElement | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -248,10 +262,15 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       },
     ]);
     setCustomSatuanRows({});
+    setPajakManual(false);
+    setManualPphType('pph22');
+    setManualPphValue('0');
+    setManualPpdValue('0');
+    setManualPpnValue('0');
     setShowModal(true);
   };
 
-  const openEditModal = (tx: BkuTransaction) => {
+  const openEditModal = (tx: BkuTransaction, options?: { focusTax?: boolean }) => {
     const linkedSpj = spjByTx.get(tx.id);
     const fallbackNums = generateDocumentNumbers(tx.noBukti, tx.tanggal, 1);
     const sourceItems =
@@ -337,7 +356,37 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       }))
     );
     setCustomSatuanRows({});
+    const detectedPphType: 'pph22' | 'pph23' | 'pph21' =
+      tx.pph23 > 0
+        ? 'pph23'
+        : tx.pph21 > 0
+          ? 'pph21'
+          : tx.pph22 > 0
+            ? 'pph22'
+            : tx.jenisBelanja === 'jasa'
+              ? 'pph23'
+              : 'pph22';
+    const detectedPphVal =
+      detectedPphType === 'pph23'
+        ? tx.pph23
+        : detectedPphType === 'pph21'
+          ? tx.pph21
+          : tx.pph22;
+    const shouldEnableManual = Boolean(
+      tx.pajakManual || (tx.ppd || 0) > 0 || options?.focusTax
+    );
+    setPajakManual(shouldEnableManual);
+    setManualPphType(detectedPphType);
+    setManualPphValue(String(detectedPphVal || 0));
+    setManualPpdValue(String(tx.ppd || 0));
+    setManualPpnValue(String(tx.ppn || 0));
     setShowModal(true);
+
+    if (options?.focusTax) {
+      window.setTimeout(() => {
+        taxSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 80);
+    }
   };
 
   const itemsTotal = useMemo(
@@ -428,13 +477,48 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     return sortBkuTransactions(matched);
   }, [transactions, spjByTx, filter, search]);
 
-  const liveTaxPreview = computeTransactionTaxes(
+  const manualPphNum = Math.max(0, Math.round(Number(manualPphValue) || 0));
+  const manualPpdNum = Math.max(0, Math.round(Number(manualPpdValue) || 0));
+  const manualPpnNum = Math.max(0, Math.round(Number(manualPpnValue) || 0));
+
+  const autoTaxPreview = computeTransactionTaxes(
     Number(jumlahBruto) || 0,
     jenisBelanja,
     Boolean(npwpPenerima.trim() && npwpPenerima.trim() !== '-'),
     fakturFormat,
     items
   );
+
+  const liveTaxPreview = computeTransactionTaxes(
+    Number(jumlahBruto) || 0,
+    jenisBelanja,
+    Boolean(npwpPenerima.trim() && npwpPenerima.trim() !== '-'),
+    fakturFormat,
+    items,
+    fakturFormat === 'faktur_belanja' && pajakManual
+      ? {
+          pajakManual: true,
+          ppn: manualPpnNum,
+          pph21: manualPphType === 'pph21' ? manualPphNum : 0,
+          pph22: manualPphType === 'pph22' ? manualPphNum : 0,
+          pph23: manualPphType === 'pph23' ? manualPphNum : 0,
+          ppd: manualPpdNum,
+        }
+      : undefined
+  );
+
+  const handleEnableManualTax = () => {
+    const defaultType: 'pph22' | 'pph23' | 'pph21' =
+      jenisBelanja === 'jasa' ? 'pph23' : 'pph22';
+    const currentAutoPph =
+      defaultType === 'pph23' ? autoTaxPreview.pph23 : autoTaxPreview.pph22;
+    setManualPphType(defaultType);
+    if (!pajakManual) {
+      setManualPphValue(String(currentAutoPph || 0));
+      setManualPpnValue(String(autoTaxPreview.ppn || 0));
+    }
+    setPajakManual(true);
+  };
 
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -467,6 +551,23 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
     setSubmitting(true);
     try {
+      const taxPayload =
+        fakturFormat === 'faktur_belanja'
+          ? pajakManual
+            ? {
+                pajakManual: true,
+                ppn: manualPpnNum,
+                pph21: manualPphType === 'pph21' ? manualPphNum : 0,
+                pph22: manualPphType === 'pph22' ? manualPphNum : 0,
+                pph23: manualPphType === 'pph23' ? manualPphNum : 0,
+                ppd: manualPpdNum,
+              }
+            : {
+                pajakManual: false,
+                ppd: 0,
+              }
+          : {};
+
       if (editingTx) {
         await onUpdateTransaction(editingTx.id, {
           tanggal,
@@ -488,6 +589,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           jenisBelanja,
           fakturFormat,
           items: preparedItems,
+          ...taxPayload,
         });
       } else {
         await onCreateTransaction({
@@ -511,6 +613,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           fakturFormat,
           items: preparedItems,
           autoCreateSpj: true,
+          ...taxPayload,
         });
       }
       setShowModal(false);
@@ -661,7 +764,10 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               ) : (
                 filteredTransactions.map((tx) => {
                   const spj = spjByTx.get(tx.id);
-                  const totalTax = tx.ppn + tx.pph21 + tx.pph22 + tx.pph23;
+                  const totalTax = sumTransactionTaxes(tx);
+                  const txPph = tx.pph21 + tx.pph22 + tx.pph23;
+                  const txPpd = tx.ppd || 0;
+                  const txFmt = spj?.fakturFormat || tx.fakturFormat || resolveFakturFormat(tx);
                   return (
                     <tr key={tx.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3.5 align-top whitespace-nowrap">
@@ -686,7 +792,27 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                         {formatRupiah(tx.jumlahBruto)}
                       </td>
                       <td className="px-4 py-3.5 text-right align-top font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                        {formatRupiah(totalTax)}
+                        <p className="font-medium text-slate-800">{formatRupiah(totalTax)}</p>
+                        {(txPph > 0 || txPpd > 0 || tx.ppn > 0) && (
+                          <p className="mt-0.5 font-sans text-[10px] text-slate-500">
+                            {[
+                              txPph > 0 ? `PPh ${formatRupiah(txPph)}` : '',
+                              txPpd > 0 ? `PPD ${formatRupiah(txPpd)}` : '',
+                              tx.ppn > 0 ? `PPN ${formatRupiah(tx.ppn)}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
+                        {txFmt === 'faktur_belanja' && (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(tx, { focusTax: true })}
+                            className="mt-0.5 font-sans text-[10px] font-semibold text-teal-700 hover:underline"
+                          >
+                            Input PPh / PPD
+                          </button>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-right align-top font-mono font-medium tabular-nums text-teal-800 whitespace-nowrap">
                         {formatRupiah(tx.jumlahNetto)}
@@ -1723,29 +1849,221 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-slate-600">
-                    {fakturFormat === 'honorarium'
-                      ? 'Potongan Pajak Honorarium (PPh 21):'
-                      : fakturFormat === 'sppd'
-                        ? 'Ketentuan Pajak SPPD:'
-                        : 'Estimasi Pajak BOS (PPN/PPh):'}
-                  </span>
-                  <span className="font-mono font-medium tabular-nums text-slate-900">
-                    {fakturFormat === 'honorarium'
-                      ? `PPh 21 ${formatRupiah(liveTaxPreview.pph21)}`
-                      : fakturFormat === 'sppd'
-                        ? 'Bebas Pajak (Perjalanan Dinas / SPPD)'
-                        : `PPN ${formatRupiah(liveTaxPreview.ppn)} · PPh22 ${formatRupiah(liveTaxPreview.pph22)} · PPh23 ${formatRupiah(liveTaxPreview.pph23)}`}
-                  </span>
-                </div>
-                <div className="mt-1 flex items-center justify-between">
-                  <span className="font-medium text-slate-700">Nilai Dibayar Netto:</span>
-                  <span className="font-mono font-bold tabular-nums text-teal-800">
-                    {formatRupiah(liveTaxPreview.netto)}
-                  </span>
-                </div>
+              <div
+                ref={taxSectionRef}
+                id="tx-tax-section"
+                className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3.5 text-xs"
+              >
+                {fakturFormat === 'honorarium' ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-slate-600">
+                        Potongan Pajak Honorarium (PPh 21):
+                      </span>
+                      <span className="font-mono font-medium tabular-nums text-slate-900">
+                        PPh 21 {formatRupiah(liveTaxPreview.pph21)}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between border-t border-slate-200 pt-1.5">
+                      <span className="font-medium text-slate-700">Nilai Dibayar Netto:</span>
+                      <span className="font-mono font-bold tabular-nums text-teal-800">
+                        {formatRupiah(liveTaxPreview.netto)}
+                      </span>
+                    </div>
+                  </>
+                ) : fakturFormat === 'sppd' ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-slate-600">Ketentuan Pajak SPPD:</span>
+                      <span className="font-mono font-medium tabular-nums text-slate-900">
+                        Bebas Pajak (Perjalanan Dinas / SPPD)
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between border-t border-slate-200 pt-1.5">
+                      <span className="font-medium text-slate-700">Nilai Dibayar Netto:</span>
+                      <span className="font-mono font-bold tabular-nums text-teal-800">
+                        {formatRupiah(liveTaxPreview.netto)}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <Calculator className="h-3.5 w-3.5 text-teal-700" />
+                        <span className="font-semibold text-slate-900">
+                          Potongan Pajak Belanja Barang / Jasa (PPh &amp; PPD)
+                        </span>
+                      </div>
+                      <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setPajakManual(false)}
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            !pajakManual
+                              ? 'bg-slate-900 text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Otomatis BOS
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleEnableManualTax}
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            pajakManual
+                              ? 'bg-teal-700 text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Input Manual PPh &amp; PPD
+                        </button>
+                      </div>
+                    </div>
+
+                    {pajakManual ? (
+                      <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                          <div>
+                            <label
+                              htmlFor="tx-manual-pph-type"
+                              className="mb-1 block text-[11px] font-medium text-slate-700"
+                            >
+                              Jenis PPh
+                            </label>
+                            <select
+                              id="tx-manual-pph-type"
+                              value={manualPphType}
+                              onChange={(e) =>
+                                setManualPphType(
+                                  e.target.value as 'pph22' | 'pph23' | 'pph21'
+                                )
+                              }
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            >
+                              <option value="pph22">PPh Pasal 22</option>
+                              <option value="pph23">PPh Pasal 23</option>
+                              <option value="pph21">PPh Pasal 21</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="tx-manual-pph"
+                              className="mb-1 block text-[11px] font-medium text-slate-700"
+                            >
+                              Nilai PPh (Rp)
+                            </label>
+                            <input
+                              id="tx-manual-pph"
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={manualPphValue}
+                              onChange={(e) => setManualPphValue(e.target.value)}
+                              placeholder="0"
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="tx-manual-ppd"
+                              className="mb-1 block text-[11px] font-medium text-slate-700"
+                            >
+                              Nilai PPD (Rp)
+                            </label>
+                            <input
+                              id="tx-manual-ppd"
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={manualPpdValue}
+                              onChange={(e) => setManualPpdValue(e.target.value)}
+                              placeholder="0"
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="tx-manual-ppn"
+                              className="mb-1 block text-[11px] font-medium text-slate-700"
+                            >
+                              Nilai PPN (Rp)
+                            </label>
+                            <input
+                              id="tx-manual-ppn"
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={manualPpnValue}
+                              onChange={(e) => setManualPpnValue(e.target.value)}
+                              placeholder="0"
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                            <span>Jumlah PPh + PPD (Otomatis Terjumlah):</span>
+                            <span className="font-mono font-semibold tabular-nums text-slate-900">
+                              {formatRupiah(manualPphNum)} + {formatRupiah(manualPpdNum)} ={' '}
+                              {formatRupiah(manualPphNum + manualPpdNum)}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-medium text-slate-700">
+                              Total Potongan Pajak (PPh + PPD{manualPpnNum > 0 ? ' + PPN' : ''}):
+                            </span>
+                            <span className="font-mono font-bold tabular-nums text-slate-950">
+                              {formatRupiah(liveTaxPreview.totalPajak)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
+                            <span className="font-semibold text-slate-800">
+                              Nilai Dibayar Netto (Bruto − Total Pajak):
+                            </span>
+                            <span className="font-mono text-sm font-bold tabular-nums text-teal-800">
+                              {formatRupiah(liveTaxPreview.netto)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {liveTaxPreview.totalPajak > (Number(jumlahBruto) || 0) && (
+                          <p className="text-[11px] font-medium text-amber-700">
+                            Total potongan pajak melebihi nominal bruto; nilai netto dibatasi Rp 0.
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-slate-600">Estimasi Pajak BOS Otomatis:</span>
+                          <span className="font-mono font-medium tabular-nums text-slate-900">
+                            PPN {formatRupiah(liveTaxPreview.ppn)} · PPh22{' '}
+                            {formatRupiah(liveTaxPreview.pph22)} · PPh23{' '}
+                            {formatRupiah(liveTaxPreview.pph23)} · PPD{' '}
+                            {formatRupiah(liveTaxPreview.ppd)}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-slate-600">Total Potongan Pajak:</span>
+                          <span className="font-mono font-semibold tabular-nums text-slate-900">
+                            {formatRupiah(liveTaxPreview.totalPajak)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between border-t border-slate-200 pt-1.5">
+                          <span className="font-medium text-slate-700">Nilai Dibayar Netto:</span>
+                          <span className="font-mono font-bold tabular-nums text-teal-800">
+                            {formatRupiah(liveTaxPreview.netto)}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {formError && (

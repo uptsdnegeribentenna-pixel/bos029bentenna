@@ -246,12 +246,32 @@ async function startServer() {
     const fakturFormat =
       body.fakturFormat ||
       resolveFakturFormat({ fakturFormat: undefined, uraian: body.uraian });
+    const hasExplicitManual =
+      Boolean(body.pajakManual) ||
+      body.ppn !== undefined ||
+      body.pph21 !== undefined ||
+      body.pph22 !== undefined ||
+      body.pph23 !== undefined ||
+      body.ppd !== undefined;
+    const useManualTax =
+      body.pajakManual !== undefined ? Boolean(body.pajakManual) : hasExplicitManual;
+
     const tax = computeTransactionTaxes(
       bruto,
       jenisBelanja,
       Boolean(body.npwpPenerima && body.npwpPenerima !== '-'),
       fakturFormat,
-      normalizedItems
+      normalizedItems,
+      useManualTax
+        ? {
+            pajakManual: true,
+            ppn: body.ppn,
+            pph21: body.pph21,
+            pph22: body.pph22,
+            pph23: body.pph23,
+            ppd: body.ppd,
+          }
+        : undefined
     );
 
     const id = `tx-${Date.now()}`;
@@ -267,11 +287,13 @@ async function startServer() {
       alamatPenerima: body.alamatPenerima || 'Alamat Rekanan Terdaftar',
       npwpPenerima: body.npwpPenerima || '-',
       jumlahBruto: bruto,
-      ppn: body.ppn ?? tax.ppn,
-      pph21: body.pph21 ?? tax.pph21,
-      pph22: body.pph22 ?? tax.pph22,
-      pph23: body.pph23 ?? tax.pph23,
-      jumlahNetto: body.jumlahNetto ?? tax.netto,
+      ppn: tax.ppn,
+      pph21: tax.pph21,
+      pph22: tax.pph22,
+      pph23: tax.pph23,
+      ppd: tax.ppd,
+      pajakManual: useManualTax,
+      jumlahNetto: useManualTax ? tax.netto : (body.jumlahNetto ?? tax.netto),
       jenisBelanja,
       fakturFormat,
       items: normalizedItems,

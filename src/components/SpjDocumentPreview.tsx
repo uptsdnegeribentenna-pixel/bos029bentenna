@@ -444,7 +444,12 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
               </div>
 
               {/* Catatan Ringkas Pajak */}
-              {selectedSpj.ppn + selectedSpj.pph21 + selectedSpj.pph22 + selectedSpj.pph23 > 0 && (
+              {selectedSpj.ppn +
+                selectedSpj.pph21 +
+                selectedSpj.pph22 +
+                selectedSpj.pph23 +
+                (selectedSpj.ppd || 0) >
+                0 && (
                 <div className="mt-8 border-t border-slate-200 pt-3 font-mono text-[10px] text-slate-500">
                   <p>
                     Potongan Pajak:{' '}
@@ -452,8 +457,12 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       selectedSpj.ppn +
                         selectedSpj.pph21 +
                         selectedSpj.pph22 +
-                        selectedSpj.pph23
-                    )}{' '}
+                        selectedSpj.pph23 +
+                        (selectedSpj.ppd || 0)
+                    )}
+                    {(selectedSpj.ppd || 0) > 0
+                      ? ` (PPD ${formatRupiah(selectedSpj.ppd || 0)})`
+                      : ''}{' '}
                     · Netto: {formatRupiah(selectedSpj.jumlahNetto)}
                   </p>
                 </div>
@@ -1220,6 +1229,33 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                           <span>PPh Pasal 21</span>
                           <span className="font-mono tabular-nums">
                             {formatRupiah(selectedSpj.pph21)}
+                          </span>
+                        </div>
+                      )}
+                      {(selectedSpj.ppd || 0) > 0 && (
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>PPD (Pajak Daerah)</span>
+                          <span className="font-mono tabular-nums">
+                            {formatRupiah(selectedSpj.ppd || 0)}
+                          </span>
+                        </div>
+                      )}
+                      {selectedSpj.ppn +
+                        selectedSpj.pph21 +
+                        selectedSpj.pph22 +
+                        selectedSpj.pph23 +
+                        (selectedSpj.ppd || 0) >
+                        0 && (
+                        <div className="flex items-center justify-between border-t border-slate-200 pt-1 font-medium text-slate-700">
+                          <span>Total Potongan Pajak</span>
+                          <span className="font-mono tabular-nums">
+                            {formatRupiah(
+                              selectedSpj.ppn +
+                                selectedSpj.pph21 +
+                                selectedSpj.pph22 +
+                                selectedSpj.pph23 +
+                                (selectedSpj.ppd || 0)
+                            )}
                           </span>
                         </div>
                       )}

@@ -303,6 +303,12 @@ export default function App() {
     nomorBast?: string;
     tanggalBast?: string;
     tanggalLunasBayar?: string;
+    ppn?: number;
+    pph21?: number;
+    pph22?: number;
+    pph23?: number;
+    ppd?: number;
+    pajakManual?: boolean;
   }) => {
     if (serverAvailable) {
       try {

@@ -285,16 +285,63 @@ export function resolveFakturFormat(
   return 'faktur_belanja';
 }
 
+export interface ManualTaxInput {
+  pajakManual?: boolean;
+  ppn?: number;
+  pph21?: number;
+  pph22?: number;
+  pph23?: number;
+  ppd?: number;
+}
+
+export function sumTransactionTaxes(
+  tx: Pick<BkuTransaction, 'ppn' | 'pph21' | 'pph22' | 'pph23' | 'ppd'>
+): number {
+  return (
+    Math.max(0, Math.round(Number(tx.ppn) || 0)) +
+    Math.max(0, Math.round(Number(tx.pph21) || 0)) +
+    Math.max(0, Math.round(Number(tx.pph22) || 0)) +
+    Math.max(0, Math.round(Number(tx.pph23) || 0)) +
+    Math.max(0, Math.round(Number(tx.ppd) || 0))
+  );
+}
+
 export function computeTransactionTaxes(
   bruto: number,
   jenisBelanja: JenisBelanja,
   hasNpwp: boolean,
   fakturFormat: FakturFormat,
-  items: SpjLineItem[]
-): { ppn: number; pph21: number; pph22: number; pph23: number; netto: number } {
+  items: SpjLineItem[],
+  manualTaxes?: ManualTaxInput
+): {
+  ppn: number;
+  pph21: number;
+  pph22: number;
+  pph23: number;
+  ppd: number;
+  totalPajak: number;
+  netto: number;
+} {
   const safeBruto = Math.max(0, Math.round(bruto));
+  if (manualTaxes?.pajakManual) {
+    const ppn = Math.max(0, Math.round(Number(manualTaxes.ppn) || 0));
+    const pph21 = Math.max(0, Math.round(Number(manualTaxes.pph21) || 0));
+    const pph22 = Math.max(0, Math.round(Number(manualTaxes.pph22) || 0));
+    const pph23 = Math.max(0, Math.round(Number(manualTaxes.pph23) || 0));
+    const ppd = Math.max(0, Math.round(Number(manualTaxes.ppd) || 0));
+    const totalPajak = ppn + pph21 + pph22 + pph23 + ppd;
+    return {
+      ppn,
+      pph21,
+      pph22,
+      pph23,
+      ppd,
+      totalPajak,
+      netto: Math.max(0, safeBruto - totalPajak),
+    };
+  }
   if (fakturFormat === 'sppd') {
-    return { ppn: 0, pph21: 0, pph22: 0, pph23: 0, netto: safeBruto };
+    return { ppn: 0, pph21: 0, pph22: 0, pph23: 0, ppd: 0, totalPajak: 0, netto: safeBruto };
   }
   if (fakturFormat === 'honorarium') {
     const itemPph21 = items.reduce(
@@ -307,10 +354,18 @@ export function computeTransactionTaxes(
       pph21,
       pph22: 0,
       pph23: 0,
+      ppd: 0,
+      totalPajak: pph21,
       netto: Math.max(0, safeBruto - pph21),
     };
   }
-  return calculateBosTaxes(safeBruto, jenisBelanja, hasNpwp, true);
+  const auto = calculateBosTaxes(safeBruto, jenisBelanja, hasNpwp, true);
+  const totalPajak = auto.ppn + auto.pph21 + auto.pph22 + auto.pph23;
+  return {
+    ...auto,
+    ppd: 0,
+    totalPajak,
+  };
 }
 
 export function computeDocumentFingerprint(input: {
@@ -447,6 +502,8 @@ export function createSpjPackageFromTransaction(
     pph21: tx.pph21,
     pph22: tx.pph22,
     pph23: tx.pph23,
+    ppd: Math.max(0, Math.round(Number(tx.ppd) || 0)),
+    ...(tx.pajakManual ? { pajakManual: true } : {}),
     jumlahNetto: tx.jumlahNetto,
     terbilang: terbilang(tx.jumlahBruto),
     status: 'draft',
@@ -477,6 +534,12 @@ export interface TransactionUpdateInput {
   nomorBast?: string;
   tanggalBast?: string;
   tanggalLunasBayar?: string;
+  ppn?: number;
+  pph21?: number;
+  pph22?: number;
+  pph23?: number;
+  ppd?: number;
+  pajakManual?: boolean;
 }
 
 export function normalizeSpjLineItems(
@@ -581,7 +644,36 @@ export function applyTransactionUpdate(
   }
 
   const hasNpwp = Boolean(npwpPenerima && npwpPenerima !== '-');
-  const tax = computeTransactionTaxes(bruto, jenisBelanja, hasNpwp, fakturFormat, items);
+  const hasExplicitTaxPatch =
+    patch.ppn !== undefined ||
+    patch.pph21 !== undefined ||
+    patch.pph22 !== undefined ||
+    patch.pph23 !== undefined ||
+    patch.ppd !== undefined;
+  const useManualTax =
+    patch.pajakManual !== undefined
+      ? patch.pajakManual
+      : hasExplicitTaxPatch
+        ? true
+        : Boolean(existingTx.pajakManual);
+
+  const tax = computeTransactionTaxes(
+    bruto,
+    jenisBelanja,
+    hasNpwp,
+    fakturFormat,
+    items,
+    useManualTax
+      ? {
+          pajakManual: true,
+          ppn: patch.ppn ?? existingTx.ppn,
+          pph21: patch.pph21 ?? existingTx.pph21,
+          pph22: patch.pph22 ?? existingTx.pph22,
+          pph23: patch.pph23 ?? existingTx.pph23,
+          ppd: patch.ppd ?? existingTx.ppd ?? 0,
+        }
+      : undefined
+  );
 
   const seqMatch = existingSpj ? /\/(\d+)\//.exec(existingSpj.nomorNotaPesanan) : null;
   const seq = seqMatch ? Number(seqMatch[1]) : 1;
@@ -640,6 +732,8 @@ export function applyTransactionUpdate(
     pph21: tax.pph21,
     pph22: tax.pph22,
     pph23: tax.pph23,
+    ppd: tax.ppd,
+    pajakManual: useManualTax,
     jumlahNetto: tax.netto,
     items,
     nomorNotaPesanan,
@@ -694,6 +788,8 @@ export function applyTransactionUpdate(
     pph21: tax.pph21,
     pph22: tax.pph22,
     pph23: tax.pph23,
+    ppd: tax.ppd,
+    pajakManual: useManualTax,
     jumlahNetto: tax.netto,
     terbilang: terbilang(bruto),
     updatedAt: nowIso,

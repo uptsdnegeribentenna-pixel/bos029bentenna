@@ -1027,3 +1027,83 @@ test('VendorPartner CRUD and sync-from-BKU deduplicate and persist across import
   assert.ok(!deleted.vendors?.some((v) => v.id === created.vendor.id));
 });
 
+test('Manual PPh and PPD tax inputs auto-sum accurately, persist across edits, and render in PDF', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { computeTransactionTaxes, sumTransactionTaxes } = await import('./bosLogic');
+  const { applyCreateTransactionToState, applyUpdateTransactionToState } = await import(
+    './localBosStore'
+  );
+  const { buildSpjPdf } = await import('./pdfGenerator');
+
+  const manualCalc = computeTransactionTaxes(1000000, 'jasa', true, 'faktur_belanja', [], {
+    pajakManual: true,
+    pph23: 20000,
+    ppd: 100000,
+    ppn: 0,
+  });
+  assert.equal(manualCalc.pph23, 20000);
+  assert.equal(manualCalc.ppd, 100000);
+  assert.equal(manualCalc.totalPajak, 120000);
+  assert.equal(manualCalc.netto, 880000);
+
+  const initial = createInitialAppState();
+  const created = applyCreateTransactionToState(initial, {
+    tanggal: '2026-04-12',
+    noBukti: 'BKU77',
+    kodeKegiatan: '03.03.01',
+    kodeRekening: '5.1.02.01.0055',
+    uraian: 'Belanja Konsumsi Rapat Komite',
+    penerima: 'Warung Makan Sederhana',
+    alamatPenerima: 'Jl. Poros Baebunta',
+    npwpPenerima: '01.555.444.3-801.000',
+    jumlahBruto: 1500000,
+    jenisBelanja: 'barang',
+    fakturFormat: 'faktur_belanja',
+    autoCreateSpj: true,
+    pajakManual: true,
+    pph22: 22500,
+    ppd: 150000,
+    ppn: 0,
+  });
+
+  const createdTx = created.nextState.transactions.find((t) => t.noBukti === 'BKU77');
+  assert.ok(createdTx);
+  assert.equal(createdTx.pajakManual, true);
+  assert.equal(createdTx.pph22, 22500);
+  assert.equal(createdTx.ppd, 150000);
+  assert.equal(sumTransactionTaxes(createdTx), 172500);
+  assert.equal(createdTx.jumlahNetto, 1327500);
+
+  assert.ok(created.spjPackage);
+  assert.equal(created.spjPackage.ppd, 150000);
+  assert.equal(created.spjPackage.pph22, 22500);
+  assert.equal(created.spjPackage.jumlahNetto, 1327500);
+
+  // Editing non-tax fields preserves manual PPh & PPD
+  const editedMeta = applyUpdateTransactionToState(created.nextState, createdTx.id, {
+    uraian: 'Belanja Konsumsi Rapat Komite Sekolah',
+  });
+  assert.equal(editedMeta.transaction?.pajakManual, true);
+  assert.equal(editedMeta.transaction?.pph22, 22500);
+  assert.equal(editedMeta.transaction?.ppd, 150000);
+  assert.equal(editedMeta.transaction?.jumlahNetto, 1327500);
+
+  // Build Faktur Belanja PDF with PPD
+  const pdf = await buildSpjPdf(editedMeta.spjPackage!, 'faktur');
+  assert.ok(pdf.base64.length > 500);
+
+  // Switching back to automatic BOS tax recalculates and resets PPD to 0
+  const switchedAuto = applyUpdateTransactionToState(editedMeta.nextState, createdTx.id, {
+    pajakManual: false,
+    ppd: 0,
+    jumlahBruto: 3330000,
+    jenisBelanja: 'barang',
+  });
+  assert.equal(switchedAuto.transaction?.pajakManual, false);
+  assert.equal(switchedAuto.transaction?.ppd, 0);
+  assert.equal(switchedAuto.transaction?.ppn, 330000);
+  assert.equal(switchedAuto.transaction?.pph22, 45000);
+  assert.equal(switchedAuto.transaction?.jumlahNetto, 2955000);
+});
+
+

@@ -695,6 +695,12 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   if (spj.pph22 > 0) taxLines.push(['PPh Pasal 22', spj.pph22]);
   if (spj.pph23 > 0) taxLines.push(['PPh Pasal 23', spj.pph23]);
   if (spj.pph21 > 0) taxLines.push(['PPh Pasal 21', spj.pph21]);
+  if ((spj.ppd || 0) > 0) taxLines.push(['PPD (Pajak Daerah)', spj.ppd || 0]);
+  if (taxLines.length > 1) {
+    const totalPajakPdf =
+      spj.ppn + spj.pph21 + spj.pph22 + spj.pph23 + (spj.ppd || 0);
+    taxLines.push(['Total Potongan Pajak', totalPajakPdf]);
+  }
 
   const summaryH = 15 + taxLines.length * 4.5;
   if (y + summaryH + 38 > pageHeight - PDF_MARGIN_MM - 20) {
