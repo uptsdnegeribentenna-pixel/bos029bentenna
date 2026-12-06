@@ -237,6 +237,7 @@ export function generateDocumentNumbers(
   seq: number
 ): {
   nomorNotaPesanan: string;
+  nomorFaktur: string;
   nomorBast: string;
   nomorKuitansi: string;
 } {
@@ -247,11 +248,21 @@ export function generateDocumentNumbers(
 
   return {
     nomorNotaPesanan: `NP/${paddedSeq}/BOS/${roman}/${year}`,
+    nomorFaktur: `FKT/${paddedSeq}/BOS/${roman}/${year}`,
     nomorBast: `BAST/${paddedSeq}/BOS/${roman}/${year}`,
     nomorKuitansi: cleanBukti
       ? `${cleanBukti}/BOS/${roman}/${year}`
       : `KWT/${paddedSeq}/BOS/${roman}/${year}`,
   };
+}
+
+export function resolveNomorFaktur(
+  spj: Pick<SpjDocumentPackage, 'nomorFaktur' | 'nomorBast' | 'noBuktiBku' | 'tanggalKuitansi'>
+): string {
+  if (spj.nomorFaktur?.trim()) return spj.nomorFaktur.trim();
+  const seqMatch = /\/(\d+)\//.exec(spj.nomorBast || '');
+  const seq = seqMatch ? Number(seqMatch[1]) : 1;
+  return generateDocumentNumbers(spj.noBuktiBku, spj.tanggalKuitansi, seq).nomorFaktur;
 }
 
 export function computeDocumentFingerprint(input: {
@@ -324,10 +335,12 @@ export function createSpjPackageFromTransaction(
 ): SpjDocumentPackage {
   const nums = generateDocumentNumbers(tx.noBukti, tx.tanggal, seq);
   const nomorNotaPesanan = tx.nomorNotaPesanan?.trim() || nums.nomorNotaPesanan;
+  const nomorFaktur = tx.nomorFaktur?.trim() || nums.nomorFaktur;
   const nomorBast = tx.nomorBast?.trim() || nums.nomorBast;
   const nomorKuitansi = nums.nomorKuitansi;
   const tanggalNotaPesanan = tx.tanggalNotaPesanan?.trim() || shiftIsoDate(tx.tanggal, -3);
   const tanggalBast = tx.tanggalBast?.trim() || shiftIsoDate(tx.tanggal, -1);
+  const tanggalFaktur = tx.tanggalFaktur?.trim() || tanggalBast;
   const tanggalLunasBayar = tx.tanggalLunasBayar?.trim() || tx.tanggal;
   const batasPengiriman = tanggalBast;
   const nowIso = new Date().toISOString();
@@ -362,9 +375,11 @@ export function createSpjPackageFromTransaction(
     transactionId: tx.id,
     noBuktiBku: tx.noBukti,
     nomorNotaPesanan,
+    nomorFaktur,
     nomorBast,
     nomorKuitansi,
     tanggalNotaPesanan,
+    tanggalFaktur,
     tanggalBast,
     tanggalKuitansi: tx.tanggal,
     tanggalLunasBayar,
@@ -407,6 +422,8 @@ export interface TransactionUpdateInput {
   items?: SpjLineItem[];
   nomorNotaPesanan?: string;
   tanggalNotaPesanan?: string;
+  nomorFaktur?: string;
+  tanggalFaktur?: string;
   nomorBast?: string;
   tanggalBast?: string;
   tanggalLunasBayar?: string;
@@ -527,6 +544,16 @@ export function applyTransactionUpdate(
     existingSpj?.tanggalBast ||
     existingTx.tanggalBast ||
     shiftIsoDate(tanggal, -1);
+  const nomorFaktur =
+    patch.nomorFaktur?.trim() ||
+    existingSpj?.nomorFaktur ||
+    existingTx.nomorFaktur ||
+    nums.nomorFaktur;
+  const tanggalFaktur =
+    patch.tanggalFaktur?.trim() ||
+    existingSpj?.tanggalFaktur ||
+    existingTx.tanggalFaktur ||
+    tanggalBast;
   const tanggalLunasBayar =
     patch.tanggalLunasBayar?.trim() ||
     existingSpj?.tanggalLunasBayar ||
@@ -553,6 +580,8 @@ export function applyTransactionUpdate(
     items,
     nomorNotaPesanan,
     tanggalNotaPesanan,
+    nomorFaktur,
+    tanggalFaktur,
     nomorBast,
     tanggalBast,
     tanggalLunasBayar,
@@ -578,9 +607,11 @@ export function applyTransactionUpdate(
     ...existingSpj,
     noBuktiBku: noBukti,
     nomorNotaPesanan,
+    nomorFaktur,
     nomorBast,
     nomorKuitansi: nums.nomorKuitansi,
     tanggalNotaPesanan,
+    tanggalFaktur,
     tanggalBast,
     tanggalKuitansi: tanggal,
     tanggalLunasBayar,

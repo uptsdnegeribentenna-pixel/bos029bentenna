@@ -83,6 +83,8 @@ export interface BkuTransaction {
   rapbsMatchId?: string;
   nomorNotaPesanan?: string;
   tanggalNotaPesanan?: string;
+  nomorFaktur?: string;
+  tanggalFaktur?: string;
   nomorBast?: string;
   tanggalBast?: string;
   tanggalLunasBayar?: string;
@@ -104,9 +106,11 @@ export interface SpjDocumentPackage {
   transactionId: string;
   noBuktiBku: string;
   nomorNotaPesanan: string;
+  nomorFaktur?: string;
   nomorBast: string;
   nomorKuitansi: string;
   tanggalNotaPesanan: string;
+  tanggalFaktur?: string;
   tanggalBast: string;
   tanggalKuitansi: string;
   tanggalLunasBayar?: string;

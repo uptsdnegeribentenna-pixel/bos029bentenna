@@ -242,6 +242,8 @@ async function startServer() {
       source: body.source || 'manual',
       nomorNotaPesanan: body.nomorNotaPesanan?.trim() || undefined,
       tanggalNotaPesanan: body.tanggalNotaPesanan?.trim() || undefined,
+      nomorFaktur: body.nomorFaktur?.trim() || undefined,
+      tanggalFaktur: body.tanggalFaktur?.trim() || undefined,
       nomorBast: body.nomorBast?.trim() || undefined,
       tanggalBast: body.tanggalBast?.trim() || undefined,
       tanggalLunasBayar: body.tanggalLunasBayar?.trim() || undefined,

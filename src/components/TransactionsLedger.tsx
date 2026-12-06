@@ -72,6 +72,8 @@ interface TransactionsLedgerProps {
     autoCreateSpj: boolean;
     nomorNotaPesanan?: string;
     tanggalNotaPesanan?: string;
+    nomorFaktur?: string;
+    tanggalFaktur?: string;
     nomorBast?: string;
     tanggalBast?: string;
     tanggalLunasBayar?: string;
@@ -122,6 +124,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [noBukti, setNoBukti] = useState('');
   const [nomorNotaPesanan, setNomorNotaPesanan] = useState('');
   const [tanggalNotaPesanan, setTanggalNotaPesanan] = useState('');
+  const [nomorFaktur, setNomorFaktur] = useState('');
+  const [tanggalFaktur, setTanggalFaktur] = useState('');
   const [nomorBast, setNomorBast] = useState('');
   const [tanggalBast, setTanggalBast] = useState('');
   const [kodeKegiatan, setKodeKegiatan] = useState(rapbs[0]?.kodeKegiatan || '03.03.01');
@@ -154,6 +158,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     setNoBukti('');
     setNomorNotaPesanan('');
     setTanggalNotaPesanan(shiftIsoDate(defaultDate, -3));
+    setNomorFaktur('');
+    setTanggalFaktur(shiftIsoDate(defaultDate, -1));
     setNomorBast('');
     setTanggalBast(shiftIsoDate(defaultDate, -1));
     setKodeKegiatan(rapbs[0]?.kodeKegiatan || '03.03.01');
@@ -213,6 +219,16 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       linkedSpj?.tanggalNotaPesanan ||
         tx.tanggalNotaPesanan ||
         shiftIsoDate(tx.tanggal, -3)
+    );
+    setNomorFaktur(
+      linkedSpj?.nomorFaktur || tx.nomorFaktur || fallbackNums.nomorFaktur
+    );
+    setTanggalFaktur(
+      linkedSpj?.tanggalFaktur ||
+        tx.tanggalFaktur ||
+        linkedSpj?.tanggalBast ||
+        tx.tanggalBast ||
+        shiftIsoDate(tx.tanggal, -1)
     );
     setNomorBast(
       linkedSpj?.nomorBast || tx.nomorBast || fallbackNums.nomorBast
@@ -376,6 +392,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           noBukti: noBukti.trim() || editingTx.noBukti,
           nomorNotaPesanan: nomorNotaPesanan.trim() || undefined,
           tanggalNotaPesanan: tanggalNotaPesanan.trim() || undefined,
+          nomorFaktur: nomorFaktur.trim() || undefined,
+          tanggalFaktur: tanggalFaktur.trim() || undefined,
           nomorBast: nomorBast.trim() || undefined,
           tanggalBast: tanggalBast.trim() || undefined,
           kodeKegiatan: kodeKegiatan.trim() || editingTx.kodeKegiatan,
@@ -395,6 +413,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           noBukti: noBukti.trim() || `BKU-${String(transactions.length + 1).padStart(3, '0')}`,
           nomorNotaPesanan: nomorNotaPesanan.trim() || undefined,
           tanggalNotaPesanan: tanggalNotaPesanan.trim() || undefined,
+          nomorFaktur: nomorFaktur.trim() || undefined,
+          tanggalFaktur: tanggalFaktur.trim() || undefined,
           nomorBast: nomorBast.trim() || undefined,
           tanggalBast: tanggalBast.trim() || undefined,
           kodeKegiatan,
@@ -744,7 +764,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
                 <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Penomoran &amp; Tanggal Dokumen SPJ (Nota Pesanan &amp; BAST)
+                  Penomoran &amp; Tanggal Dokumen SPJ (Nota Pesanan, Faktur &amp; BAST)
                 </p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
@@ -769,6 +789,31 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                       type="date"
                       value={tanggalNotaPesanan}
                       onChange={(e) => setTanggalNotaPesanan(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tx-nomor-faktur" className="mb-1 block text-xs font-medium text-slate-700">
+                      Nomor Faktur Belanja
+                    </label>
+                    <input
+                      id="tx-nomor-faktur"
+                      type="text"
+                      value={nomorFaktur}
+                      onChange={(e) => setNomorFaktur(e.target.value)}
+                      placeholder="Otomatis (FKT/001/BOS/...)"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tx-tanggal-faktur" className="mb-1 block text-xs font-medium text-slate-700">
+                      Tanggal Faktur Belanja
+                    </label>
+                    <input
+                      id="tx-tanggal-faktur"
+                      type="date"
+                      value={tanggalFaktur}
+                      onChange={(e) => setTanggalFaktur(e.target.value)}
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                     />
                   </div>

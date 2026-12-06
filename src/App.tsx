@@ -254,6 +254,8 @@ export default function App() {
     autoCreateSpj: boolean;
     nomorNotaPesanan?: string;
     tanggalNotaPesanan?: string;
+    nomorFaktur?: string;
+    tanggalFaktur?: string;
     nomorBast?: string;
     tanggalBast?: string;
     tanggalLunasBayar?: string;

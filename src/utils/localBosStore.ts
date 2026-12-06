@@ -216,6 +216,8 @@ export function applyCreateTransactionToState(
     autoCreateSpj: boolean;
     nomorNotaPesanan?: string;
     tanggalNotaPesanan?: string;
+    nomorFaktur?: string;
+    tanggalFaktur?: string;
     nomorBast?: string;
     tanggalBast?: string;
     tanggalLunasBayar?: string;
@@ -271,6 +273,8 @@ export function applyCreateTransactionToState(
     source: 'manual',
     nomorNotaPesanan: payload.nomorNotaPesanan?.trim() || undefined,
     tanggalNotaPesanan: payload.tanggalNotaPesanan?.trim() || undefined,
+    nomorFaktur: payload.nomorFaktur?.trim() || undefined,
+    tanggalFaktur: payload.tanggalFaktur?.trim() || undefined,
     nomorBast: payload.nomorBast?.trim() || undefined,
     tanggalBast: payload.tanggalBast?.trim() || undefined,
     tanggalLunasBayar: payload.tanggalLunasBayar?.trim() || undefined,

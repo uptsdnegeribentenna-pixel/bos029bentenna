@@ -615,3 +615,26 @@ test('applyUpdateTransactionToState updates rincian items (volume, satuan, harga
   assert.equal(updated.spjPackage.terbilang, 'Satu Juta Seratus Lima Puluh Ribu Rupiah');
 });
 
+test('Faktur Belanja numbering and custom nomorFaktur/tanggalFaktur sync cleanly', async () => {
+  const { resolveNomorFaktur } = await import('./bosLogic');
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const fallbackFaktur = resolveNomorFaktur(initial.spjPackages[0]);
+  assert.equal(fallbackFaktur, 'FKT/001/BOS/II/2026');
+
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    nomorFaktur: 'INV/TOKO-029/2026',
+    tanggalFaktur: '2026-04-08',
+  });
+
+  assert.equal(updated.transaction?.nomorFaktur, 'INV/TOKO-029/2026');
+  assert.equal(updated.transaction?.tanggalFaktur, '2026-04-08');
+  assert.equal(updated.spjPackage?.nomorFaktur, 'INV/TOKO-029/2026');
+  assert.equal(updated.spjPackage?.tanggalFaktur, '2026-04-08');
+  assert.equal(resolveNomorFaktur(updated.spjPackage!), 'INV/TOKO-029/2026');
+});
+
+
