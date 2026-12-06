@@ -4,6 +4,7 @@ import {
   calculateBosTaxes,
   computeDocumentFingerprint,
   createSpjPackageFromTransaction,
+  deduplicateRapbsOptions,
   extractKuitansiShortNumber,
   formatRupiah,
   formatRupiahDot,
@@ -808,3 +809,68 @@ test('buildSpjPdf builds Honorarium and SPPD PDF documents cleanly with 2.54 cm 
   assert.ok(sppdRes.fileName.startsWith('DAFTAR-SPPD-'));
   assert.ok(sppdRes.base64.length > 500);
 });
+
+test('deduplicateRapbsOptions collapses duplicate kodeKegiatan and kodeRekening into a single option', () => {
+  const sample: RapbsItem[] = [
+    {
+      id: 'r1',
+      kodeKegiatan: '06.05.08',
+      namaKegiatan: 'administrasi sekolah (termasuk ATK, Tinta Printer, Kabel Ekstension)',
+      kodeRekening: '5.1.02.01.01.0024',
+      uraian: 'Kertas HVS',
+      volume: 5,
+      satuan: 'Rim',
+      hargaSatuan: 60000,
+      jumlahPagu: 300000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Tahap 1',
+    },
+    {
+      id: 'r2',
+      kodeKegiatan: '06.05.08',
+      namaKegiatan: 'administrasi sekolah (termasuk ATK, Tinta Printer, Kabel Ekstension)',
+      kodeRekening: '5.1.02.01.01.0024',
+      uraian: 'Tinta Printer',
+      volume: 4,
+      satuan: 'Botol',
+      hargaSatuan: 100000,
+      jumlahPagu: 400000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Tahap 1',
+    },
+    {
+      id: 'r3',
+      kodeKegiatan: ' 06.07.09 ',
+      namaKegiatan: 'Pembayaran langganan koran dan majalah',
+      kodeRekening: ' 5.1.02.02.01.0062 ',
+      uraian: 'Langganan Koran',
+      volume: 6,
+      satuan: 'Bulan',
+      hargaSatuan: 100000,
+      jumlahPagu: 600000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Tahap 1',
+    },
+    {
+      id: 'r4',
+      kodeKegiatan: '06.07.09',
+      namaKegiatan: 'Pembayaran langganan koran dan majalah',
+      kodeRekening: '5.1.02.02.01.0062',
+      uraian: 'Langganan Majalah',
+      volume: 6,
+      satuan: 'Bulan',
+      hargaSatuan: 50000,
+      jumlahPagu: 300000,
+      sumberDana: 'BOSP Reguler',
+      tahap: 'Tahap 1',
+    },
+  ];
+
+  const unique = deduplicateRapbsOptions(sample);
+  assert.equal(unique.length, 2);
+  assert.equal(unique[0].kodeKegiatan, '06.05.08');
+  assert.equal(unique[0].kodeRekening, '5.1.02.01.01.0024');
+  assert.equal(unique[1].kodeKegiatan, '06.07.09');
+  assert.equal(unique[1].kodeRekening, '5.1.02.02.01.0062');
+});
+

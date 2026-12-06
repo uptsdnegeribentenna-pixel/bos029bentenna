@@ -21,6 +21,7 @@ import type {
 } from '../types/bos';
 import {
   computeTransactionTaxes,
+  deduplicateRapbsOptions,
   formatRupiah,
   formatTanggalIndonesia,
   generateDocumentNumbers,
@@ -159,6 +160,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     }
     return map;
   }, [spjPackages]);
+
+  const uniqueRapbsOptions = useMemo(() => deduplicateRapbsOptions(rapbs), [rapbs]);
 
   const openCreateModal = () => {
     const defaultDate = '2026-03-20';
@@ -934,7 +937,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 </div>
               </div>
 
-              {rapbs.length > 0 && (
+              {uniqueRapbsOptions.length > 0 && (
                 <div>
                   <label htmlFor="tx-rapbs" className="mb-1 block text-xs font-medium text-slate-700">
                     Pilih Cepat dari Pos RAPBS (Opsional)
@@ -942,10 +945,12 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   <select
                     id="tx-rapbs"
                     value={
-                      rapbs.some(
-                        (r) => r.kodeKegiatan === kodeKegiatan && r.kodeRekening === kodeRekening
+                      uniqueRapbsOptions.some(
+                        (r) =>
+                          r.kodeKegiatan === kodeKegiatan.trim() &&
+                          r.kodeRekening === kodeRekening.trim()
                       )
-                        ? `${kodeKegiatan}|${kodeRekening}`
+                        ? `${kodeKegiatan.trim()}|${kodeRekening.trim()}`
                         : ''
                     }
                     onChange={(e) => {
@@ -957,8 +962,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                   >
                     <option value="">— Pertahankan kode saat ini ({kodeKegiatan} · {kodeRekening}) —</option>
-                    {rapbs.map((r) => (
-                      <option key={r.id} value={`${r.kodeKegiatan}|${r.kodeRekening}`}>
+                    {uniqueRapbsOptions.map((r) => (
+                      <option key={`${r.kodeKegiatan}|${r.kodeRekening}`} value={`${r.kodeKegiatan}|${r.kodeRekening}`}>
                         {r.kodeKegiatan} · {r.kodeRekening} — {r.namaKegiatan}
                       </option>
                     ))}

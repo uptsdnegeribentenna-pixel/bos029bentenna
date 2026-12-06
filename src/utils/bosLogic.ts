@@ -1024,3 +1024,32 @@ export function parseBkuAndRapbsText(
     warnings,
   };
 }
+
+export function deduplicateRapbsOptions(rapbs: RapbsItem[]): RapbsItem[] {
+  const byCode = new Map<string, RapbsItem>();
+  for (const item of rapbs) {
+    const keg = (item.kodeKegiatan || '').trim();
+    const rek = (item.kodeRekening || '').trim();
+    if (!keg && !rek) continue;
+    const key = `${keg}|${rek}`;
+    const existing = byCode.get(key);
+    if (!existing) {
+      byCode.set(key, {
+        ...item,
+        kodeKegiatan: keg,
+        kodeRekening: rek,
+      });
+    } else if (
+      (!existing.namaKegiatan || existing.namaKegiatan === 'Kegiatan Operasional Sekolah') &&
+      item.namaKegiatan &&
+      item.namaKegiatan !== 'Kegiatan Operasional Sekolah'
+    ) {
+      byCode.set(key, {
+        ...existing,
+        namaKegiatan: item.namaKegiatan,
+      });
+    }
+  }
+  return Array.from(byCode.values());
+}
+
