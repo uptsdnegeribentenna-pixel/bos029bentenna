@@ -83,7 +83,16 @@ async function startServer() {
   let state = loadState();
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ noServer: true });
+
+  server.on('upgrade', (req, socket, head) => {
+    const pathname = (req.url || '').split('?')[0];
+    if (pathname === '/ws') {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit('connection', ws, req);
+      });
+    }
+  });
 
   const clientRoles = new Map<WebSocket, { role: UserRole; clientId: string }>();
 
@@ -726,6 +735,38 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  app.post('/api/state/restore', (req, res) => {
+    const incoming = req.body as Partial<BosAppState>;
+    if (
+      !incoming ||
+      !incoming.school ||
+      !Array.isArray(incoming.transactions) ||
+      !Array.isArray(incoming.rapbs) ||
+      !Array.isArray(incoming.spjPackages)
+    ) {
+      res.status(400).json({ error: 'Format cadangan database tidak valid.' });
+      return;
+    }
+
+    state = {
+      school: incoming.school,
+      rapbs: incoming.rapbs,
+      transactions: incoming.transactions,
+      spjPackages: incoming.spjPackages,
+      notifications: Array.isArray(incoming.notifications) ? incoming.notifications : [],
+      activeRole: incoming.activeRole || 'bendahara',
+    };
+    saveState(state);
+    broadcastEvent('state:init', {
+      school: state.school,
+      rapbs: state.rapbs,
+      transactions: state.transactions,
+      spjPackages: state.spjPackages,
+      notifications: state.notifications,
+    });
+    res.json({ ok: true });
+  });
+
   // --- PDF EXTRACTION ENDPOINTS ---
 
   async function readPdfTokensAndText(fileBase64: string) {
@@ -1094,7 +1135,12 @@ Pastikan semua nominal angka bersih tanpa titik/Rp.`;
   // --- VITE / STATIC SERVING ---
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        ws: { server },
+        hmr: process.env.DISABLE_HMR === 'true' ? false : { server },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

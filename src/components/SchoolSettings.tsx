@@ -1,11 +1,31 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, ImagePlus, RotateCcw, Save, Trash2 } from 'lucide-react';
-import type { SchoolProfile } from '../types/bos';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Database,
+  Download,
+  ImagePlus,
+  RotateCcw,
+  Save,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import type { BosAppState, SchoolProfile } from '../types/bos';
+import {
+  buildDatabaseBackupJson,
+  formatByteSize,
+  parseDatabaseBackupJson,
+  type LocalDbSaveInfo,
+} from '../utils/localDatabase';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SchoolSettingsProps {
   school: SchoolProfile;
+  appState: BosAppState;
+  dbSaveInfo: LocalDbSaveInfo | null;
   onSaveSchool: (updated: SchoolProfile) => Promise<void>;
   onResetDemo: () => Promise<void>;
+  onRestoreDatabase: (restored: BosAppState) => Promise<void>;
 }
 
 function readImageAsDataUrl(file: File): Promise<string> {
@@ -21,12 +41,26 @@ function readImageAsDataUrl(file: File): Promise<string> {
 
 export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
   school,
+  appState,
+  dbSaveInfo,
   onSaveSchool,
   onResetDemo,
+  onRestoreDatabase,
 }) => {
   const [form, setForm] = useState<SchoolProfile>(school);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+
+  const [pendingRestore, setPendingRestore] = useState<{
+    fileName: string;
+    state: BosAppState;
+    exportedAt?: string;
+  } | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [dbFeedback, setDbFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     setForm(school);
@@ -59,7 +93,71 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
     }
   };
 
+  const handleExportBackup = () => {
+    const { json, fileName } = buildDatabaseBackupJson(appState);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+    setDbFeedback({
+      type: 'success',
+      message: `Cadangan database lokal berhasil diunduh (${fileName}).`,
+    });
+  };
+
+  const handleSelectBackupFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setDbFeedback(null);
+    try {
+      const text = await file.text();
+      const parsed = parseDatabaseBackupJson(text);
+      setPendingRestore({
+        fileName: file.name,
+        state: parsed.state,
+        exportedAt: parsed.exportedAt,
+      });
+    } catch (err) {
+      setDbFeedback({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Gagal membaca file cadangan.',
+      });
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!pendingRestore) return;
+    setRestoring(true);
+    setDbFeedback(null);
+    try {
+      await onRestoreDatabase(pendingRestore.state);
+      setDbFeedback({
+        type: 'success',
+        message: `Database berhasil dipulihkan dari "${pendingRestore.fileName}" (${pendingRestore.state.transactions.length} transaksi BKU & ${pendingRestore.state.spjPackages.length} paket SPJ).`,
+      });
+      setPendingRestore(null);
+    } catch (err) {
+      setDbFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Gagal memulihkan database lokal.',
+      });
+    } finally {
+      setRestoring(false);
+    }
+  };
+
   return (
+    <div className="space-y-6">
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="rounded-xl border border-slate-200 bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
@@ -418,5 +516,133 @@ export const SchoolSettings: React.FC<SchoolSettingsProps> = ({
         </div>
       </div>
     </form>
+
+    {/* Database Lokal (IndexedDB) & Instalasi PWA */}
+    <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+            <Database className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Database Lokal (Offline) &amp; Aplikasi Terpasang
+            </h2>
+            <p className="text-xs text-slate-500">
+              Seluruh transaksi BKU, RAPBS, dan dokumen SPJ otomatis tersimpan di penyimpanan lokal perangkat (IndexedDB) agar tetap dapat dibuka tanpa koneksi internet.
+            </p>
+          </div>
+        </div>
+        <PWAInstallButton />
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <p className="text-[11px] text-slate-500">Mesin Penyimpanan</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+            {dbSaveInfo?.engine || 'IndexedDB'}
+          </p>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <p className="text-[11px] text-slate-500">Transaksi &amp; SPJ</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+            {appState.transactions.length} BKU · {appState.spjPackages.length} SPJ
+          </p>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <p className="text-[11px] text-slate-500">Pos RAPBS</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+            {appState.rapbs.length} Item
+          </p>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <p className="text-[11px] text-slate-500">Ukuran Data Lokal</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+            {dbSaveInfo ? formatByteSize(dbSaveInfo.sizeBytes) : '-'}
+          </p>
+        </div>
+      </div>
+
+      {pendingRestore && (
+        <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <div className="space-y-2">
+              <p className="font-bold">Konfirmasi Pemulihan Database Lokal</p>
+              <p>
+                File <strong>{pendingRestore.fileName}</strong> berisi{' '}
+                <strong>{pendingRestore.state.transactions.length} transaksi BKU</strong>,{' '}
+                <strong>{pendingRestore.state.spjPackages.length} paket SPJ</strong>, dan{' '}
+                <strong>{pendingRestore.state.rapbs.length} pos RAPBS</strong> untuk sekolah{' '}
+                <strong>{pendingRestore.state.school.namaSekolah}</strong>. Memulihkan file ini akan menggantikan data aktif saat ini.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleConfirmRestore}
+                  disabled={restoring}
+                  className="rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
+                >
+                  {restoring ? 'Memulihkan...' : 'Ya, Pulihkan Database'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingRestore(null)}
+                  disabled={restoring}
+                  className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100"
+                >
+                  Batal
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {dbFeedback && (
+        <div
+          className={`mt-4 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
+            dbFeedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-red-200 bg-red-50 text-red-800'
+          }`}
+        >
+          {dbFeedback.message}
+        </div>
+      )}
+
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+        <p className="text-[11px] text-slate-500">
+          {dbSaveInfo
+            ? `Terakhir tersimpan lokal: ${new Date(dbSaveInfo.savedAt).toLocaleString('id-ID')}`
+            : 'Sinkronisasi lokal otomatis aktif setiap ada perubahan.'}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Unduh Cadangan (.json)
+          </button>
+          <label
+            htmlFor="restore-db-input"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Pulihkan Database (.json)</span>
+            <input
+              id="restore-db-input"
+              type="file"
+              accept="application/json,.json"
+              onChange={handleSelectBackupFile}
+              className="sr-only"
+            />
+          </label>
+        </div>
+      </div>
+    </section>
+    </div>
   );
 };

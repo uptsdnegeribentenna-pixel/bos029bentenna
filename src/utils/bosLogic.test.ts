@@ -637,4 +637,19 @@ test('Faktur Belanja numbering and custom nomorFaktur/tanggalFaktur sync cleanly
   assert.equal(resolveNomorFaktur(updated.spjPackage!), 'INV/TOKO-029/2026');
 });
 
+test('localDatabase backup JSON export and restore validation round-trips cleanly', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { buildDatabaseBackupJson, parseDatabaseBackupJson } = await import('./localDatabase');
 
+  const initial = createInitialAppState();
+  const { json, fileName } = buildDatabaseBackupJson(initial);
+  assert.ok(fileName.endsWith('.json'));
+
+  const parsed = parseDatabaseBackupJson(json);
+  assert.equal(parsed.state.school.namaSekolah, initial.school.namaSekolah);
+  assert.equal(parsed.state.transactions.length, initial.transactions.length);
+  assert.equal(parsed.state.spjPackages.length, initial.spjPackages.length);
+
+  assert.throws(() => parseDatabaseBackupJson('{invalid json'), /bukan format JSON yang valid/i);
+  assert.throws(() => parseDatabaseBackupJson('{"foo":"bar"}'), /tidak sesuai/i);
+});

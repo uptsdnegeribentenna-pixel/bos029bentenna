@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import {
   CheckCircle2,
   Clock,
+  CloudUpload,
   Download,
   FileCheck2,
   FileText,
@@ -24,6 +25,7 @@ import {
   splitKopDinasLines,
 } from '../utils/bosLogic';
 import { buildSpjPdf, type SpjDocType } from '../utils/pdfGenerator';
+import { GoogleDriveExportModal } from './GoogleDriveExportModal';
 
 interface SpjDocumentPreviewProps {
   spjList: SpjDocumentPackage[];
@@ -71,6 +73,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
   const [qrUrl, setQrUrl] = useState<string>('');
   const [exporting, setExporting] = useState<string | null>(null);
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
+  const [driveModalOpen, setDriveModalOpen] = useState(false);
 
   const selectedSpj =
     spjList.find((s) => s.id === selectedSpjId) || spjList[0] || null;
@@ -265,6 +268,15 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
               >
                 <FileCheck2 className="h-3.5 w-3.5" />
                 {exporting === 'paket_lengkap' ? 'Menyimpan...' : 'Simpan Paket PDF (4-in-1)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDriveModalOpen(true)}
+                disabled={exporting !== null}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 whitespace-nowrap transition-colors disabled:opacity-60"
+              >
+                <CloudUpload className="h-3.5 w-3.5" />
+                Ekspor ke Drive
               </button>
               <button
                 type="button"
@@ -1005,6 +1017,16 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
           )}
         </article>
       </section>
+
+      <GoogleDriveExportModal
+        open={driveModalOpen}
+        onClose={() => setDriveModalOpen(false)}
+        spjList={spjList}
+        activeSpj={selectedSpj}
+        activeDocTab={activeDocTab}
+        defaultScope="single_bundle"
+        onSavePdfArchive={onSavePdfArchive}
+      />
     </div>
   );
 };

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  CloudUpload,
   FilePlus2,
   FileText,
   Pencil,
@@ -29,6 +30,7 @@ import {
   shiftIsoDate,
   type TransactionUpdateInput,
 } from '../utils/bosLogic';
+import { GoogleDriveExportModal } from './GoogleDriveExportModal';
 
 const SATUAN_OPTIONS = [
   'Paket',
@@ -87,6 +89,11 @@ interface TransactionsLedgerProps {
   onGenerateSpj: (transactionId: string) => Promise<void>;
   onGenerateAllSpj: () => Promise<void>;
   onOpenSpjDocument: (spjId: string) => void;
+  onSavePdfArchive?: (
+    spjId: string,
+    pdfBase64: string,
+    fileName: string
+  ) => Promise<void>;
 }
 
 type FilterTab = 'all' | 'no_spj' | SpjStatus;
@@ -102,6 +109,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   onGenerateSpj,
   onGenerateAllSpj,
   onOpenSpjDocument,
+  onSavePdfArchive,
 }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterTab>('all');
@@ -109,6 +117,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [editingTx, setEditingTx] = useState<BkuTransaction | null>(null);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [batchGenerating, setBatchGenerating] = useState(false);
+  const [driveModalOpen, setDriveModalOpen] = useState(false);
 
   // Delete confirmation modal state
   const [deleteConfirm, setDeleteConfirm] = useState<
@@ -522,6 +531,15 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 : `Buat Semua SPJ (${ungeneratedCount})`}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setDriveModalOpen(true)}
+            disabled={spjPackages.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <CloudUpload className="h-3.5 w-3.5" />
+            Ekspor ke Drive ({spjPackages.length})
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -1450,6 +1468,14 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           </div>
         </div>
       )}
+
+      <GoogleDriveExportModal
+        open={driveModalOpen}
+        onClose={() => setDriveModalOpen(false)}
+        spjList={spjPackages}
+        defaultScope="all_bundles"
+        onSavePdfArchive={onSavePdfArchive}
+      />
     </div>
   );
 };

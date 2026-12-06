@@ -12,13 +12,20 @@ import {
 } from 'lucide-react';
 import { BkuRapbsImporter } from './components/BkuRapbsImporter';
 import { NotificationDrawer } from './components/NotificationDrawer';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { OverviewDashboard } from './components/OverviewDashboard';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { SchoolSettings } from './components/SchoolSettings';
 import { SignaturePadModal } from './components/SignaturePadModal';
 import { SpjDocumentPreview } from './components/SpjDocumentPreview';
 import { TransactionsLedger } from './components/TransactionsLedger';
 import { createInitialAppState, defaultSchoolProfile } from './data/seedData';
 import { isApiUnavailableError, safeParseJsonResponse } from './utils/httpUtils';
+import {
+  loadFromLocalDb,
+  saveToLocalDb,
+  type LocalDbSaveInfo,
+} from './utils/localDatabase';
 import {
   applyClearAllDataToState,
   applyCreateTransactionToState,
@@ -83,6 +90,7 @@ export default function App() {
   const [wsConnected, setWsConnected] = useState(false);
 
   const [serverAvailable, setServerAvailable] = useState(true);
+  const [dbSaveInfo, setDbSaveInfo] = useState<LocalDbSaveInfo | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const stateRef = useRef<BosAppState>(createInitialAppState());
@@ -100,6 +108,7 @@ export default function App() {
         : next.spjPackages[0]?.id || null
     );
     saveLocalState(next);
+    void saveToLocalDb(next).then(setDbSaveInfo);
   }, []);
 
   const showToast = useCallback((notif: VerificationNotification) => {
@@ -117,7 +126,8 @@ export default function App() {
       const resp = await fetch('/api/state');
       if (!resp.ok) {
         setServerAvailable(false);
-        applyAppState(loadLocalState());
+        const local = await loadFromLocalDb();
+        applyAppState(local.state);
         return;
       }
       const data = await resp.json();
@@ -133,7 +143,8 @@ export default function App() {
       applyAppState(next);
     } catch {
       setServerAvailable(false);
-      applyAppState(loadLocalState());
+      const local = await loadFromLocalDb();
+      applyAppState(local.state);
     } finally {
       setLoading(false);
     }
@@ -510,6 +521,25 @@ export default function App() {
     applyAppState(createInitialAppState());
   };
 
+  const handleRestoreDatabase = async (restored: BosAppState) => {
+    if (serverAvailable) {
+      try {
+        const resp = await fetch('/api/state/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(restored),
+        });
+        await safeParseJsonResponse(resp);
+        await fetchInitialState();
+        return;
+      } catch (err) {
+        if (!isApiUnavailableError(err)) throw err;
+        setServerAvailable(false);
+      }
+    }
+    applyAppState(restored);
+  };
+
   const handleMarkAllNotificationsRead = async () => {
     const nextNotifications = stateRef.current.notifications.map((n) => ({ ...n, read: true }));
     applyAppState({ ...stateRef.current, notifications: nextNotifications });
@@ -679,6 +709,8 @@ export default function App() {
             </div>
 
             <div className="flex shrink-0 items-center gap-3">
+              <PWAInstallButton compact />
+
               <button
                 type="button"
                 onClick={() => setNotifOpen(true)}
@@ -746,6 +778,7 @@ export default function App() {
                       onGenerateSpj={handleGenerateSpj}
                       onGenerateAllSpj={handleGenerateAllSpj}
                       onOpenSpjDocument={(spjId) => navigateTo('documents', spjId)}
+                      onSavePdfArchive={handleSavePdfArchive}
                     />
                   )}
                   {activeView === 'importer' && (
@@ -767,8 +800,18 @@ export default function App() {
                   {activeView === 'settings' && (
                     <SchoolSettings
                       school={school}
+                      appState={{
+                        school,
+                        rapbs,
+                        transactions,
+                        spjPackages,
+                        notifications,
+                        activeRole,
+                      }}
+                      dbSaveInfo={dbSaveInfo}
                       onSaveSchool={handleSaveSchool}
                       onResetDemo={handleResetDemo}
+                      onRestoreDatabase={handleRestoreDatabase}
                     />
                   )}
                 </>
@@ -831,6 +874,8 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <OfflineIndicator />
     </div>
   );
 }
