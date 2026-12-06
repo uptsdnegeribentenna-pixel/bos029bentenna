@@ -404,11 +404,36 @@ export interface TransactionUpdateInput {
   npwpPenerima?: string;
   jumlahBruto?: number;
   jenisBelanja?: JenisBelanja;
+  items?: SpjLineItem[];
   nomorNotaPesanan?: string;
   tanggalNotaPesanan?: string;
   nomorBast?: string;
   tanggalBast?: string;
   tanggalLunasBayar?: string;
+}
+
+export function normalizeSpjLineItems(
+  rawItems: SpjLineItem[],
+  fallbackUraian: string
+): SpjLineItem[] {
+  return rawItems
+    .filter(Boolean)
+    .map((it) => {
+      const volume =
+        Number.isFinite(Number(it.volume)) && Number(it.volume) > 0
+          ? Number(it.volume)
+          : 1;
+      const hargaSatuan = Math.max(0, Math.round(Number(it.hargaSatuan) || 0));
+      const jumlah = Math.round(volume * hargaSatuan);
+      return {
+        namaBarang: it.namaBarang?.trim() || fallbackUraian,
+        spesifikasi: it.spesifikasi?.trim() || '-',
+        volume,
+        satuan: it.satuan?.trim() || 'Paket',
+        hargaSatuan,
+        jumlah,
+      };
+    });
 }
 
 export function applyTransactionUpdate(
@@ -425,16 +450,29 @@ export function applyTransactionUpdate(
   const alamatPenerima = patch.alamatPenerima?.trim() || existingTx.alamatPenerima;
   const npwpPenerima = patch.npwpPenerima?.trim() || existingTx.npwpPenerima || '-';
   const jenisBelanja = patch.jenisBelanja || existingTx.jenisBelanja;
+
+  const hasPatchedItems = Array.isArray(patch.items) && patch.items.length > 0;
+  const normalizedPatchedItems = hasPatchedItems
+    ? normalizeSpjLineItems(patch.items!, uraian)
+    : null;
+  const patchedItemsSum = normalizedPatchedItems
+    ? normalizedPatchedItems.reduce((sum, it) => sum + it.jumlah, 0)
+    : 0;
+
   const bruto =
     patch.jumlahBruto !== undefined && Number.isFinite(Number(patch.jumlahBruto))
       ? Math.max(0, Math.round(Number(patch.jumlahBruto)))
-      : existingTx.jumlahBruto;
+      : normalizedPatchedItems && patchedItemsSum > 0
+        ? patchedItemsSum
+        : existingTx.jumlahBruto;
 
   const hasNpwp = Boolean(npwpPenerima && npwpPenerima !== '-');
   const tax = calculateBosTaxes(bruto, jenisBelanja, hasNpwp, true);
 
   let items: SpjLineItem[];
-  if (existingTx.items && existingTx.items.length > 1 && bruto === existingTx.jumlahBruto) {
+  if (normalizedPatchedItems && normalizedPatchedItems.length > 0) {
+    items = normalizedPatchedItems;
+  } else if (existingTx.items && existingTx.items.length > 1 && bruto === existingTx.jumlahBruto) {
     items = existingTx.items;
   } else if (existingTx.items && existingTx.items.length === 1) {
     const first = existingTx.items[0];

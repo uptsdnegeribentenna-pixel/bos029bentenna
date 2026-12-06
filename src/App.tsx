@@ -41,6 +41,7 @@ import type {
   RapbsItem,
   SchoolProfile,
   SpjDocumentPackage,
+  SpjLineItem,
   UserRole,
   VerificationNotification,
 } from './types/bos';
@@ -249,6 +250,7 @@ export default function App() {
     npwpPenerima: string;
     jumlahBruto: number;
     jenisBelanja: JenisBelanja;
+    items?: SpjLineItem[];
     autoCreateSpj: boolean;
     nomorNotaPesanan?: string;
     tanggalNotaPesanan?: string;

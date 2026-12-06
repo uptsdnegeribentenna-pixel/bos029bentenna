@@ -130,9 +130,9 @@ function drawItemsTable(
 ): number {
   const cols = [
     { label: 'No', x: 15, w: 10, align: 'center' as const },
-    { label: 'Uraian Barang / Jasa', x: 25, w: 68, align: 'left' as const },
-    { label: 'Spesifikasi', x: 93, w: 36, align: 'left' as const },
-    { label: 'Vol', x: 129, w: 16, align: 'center' as const },
+    { label: 'Uraian Barang / Jasa', x: 25, w: 65, align: 'left' as const },
+    { label: 'Spesifikasi', x: 90, w: 35, align: 'left' as const },
+    { label: 'Vol', x: 125, w: 20, align: 'center' as const },
     { label: 'Harga Satuan', x: 145, w: 25, align: 'right' as const },
     { label: 'Jumlah', x: 170, w: 25, align: 'right' as const },
   ];
@@ -159,9 +159,10 @@ function drawItemsTable(
   doc.setFontSize(8);
 
   spj.items.forEach((item, index) => {
-    const nameLines = doc.splitTextToSize(item.namaBarang, 64) as string[];
-    const specLines = doc.splitTextToSize(item.spesifikasi || '-', 32) as string[];
-    const rowLines = Math.max(nameLines.length, specLines.length, 1);
+    const nameLines = doc.splitTextToSize(item.namaBarang, 61) as string[];
+    const specLines = doc.splitTextToSize(item.spesifikasi || '-', 31) as string[];
+    const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, 18) as string[];
+    const rowLines = Math.max(nameLines.length, specLines.length, volLines.length, 1);
     const rowHeight = Math.max(8, rowLines * 4.2 + 3);
 
     doc.setDrawColor(203, 213, 225);
@@ -177,9 +178,9 @@ function drawItemsTable(
     doc.text(String(index + 1), 20, y + 5, { align: 'center' });
     doc.text(nameLines, 27, y + 4.8);
     doc.setTextColor(71, 85, 105);
-    doc.text(specLines, 95, y + 4.8);
+    doc.text(specLines, 92, y + 4.8);
     doc.setTextColor(15, 23, 42);
-    doc.text(`${item.volume} ${item.satuan}`, 137, y + 5, { align: 'center' });
+    doc.text(volLines, 135, y + 4.8, { align: 'center' });
     doc.text(formatRupiah(item.hargaSatuan), 168, y + 5, { align: 'right' });
     doc.text(formatRupiah(item.jumlah), 193, y + 5, { align: 'right' });
 

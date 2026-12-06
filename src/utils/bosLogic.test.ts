@@ -569,3 +569,49 @@ test('applyDeleteTransactionToState and applyClearAllDataToState delete single o
   assert.equal(clearedAll.nextState.spjPackages.length, 0);
   assert.equal(clearedAll.nextState.rapbs.length, 0);
 });
+
+test('applyUpdateTransactionToState updates rincian items (volume, satuan, hargaSatuan) and reflects them on SPJ Nota Pesanan & BAST', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    items: [
+      {
+        namaBarang: 'Fotokopi Soal Ujian',
+        spesifikasi: 'Kertas HVS 70gr',
+        volume: 500,
+        satuan: 'Lembar',
+        hargaSatuan: 300,
+        jumlah: 150000,
+      },
+      {
+        namaBarang: 'Honor Narasumber Workshop',
+        spesifikasi: '2 Orang x 2 Hari',
+        volume: 4,
+        satuan: 'Orang',
+        hargaSatuan: 250000,
+        jumlah: 1000000,
+      },
+    ],
+  });
+
+  assert.ok(updated.transaction);
+  assert.equal(updated.transaction.jumlahBruto, 1150000);
+  assert.equal(updated.transaction.items.length, 2);
+  assert.equal(updated.transaction.items[0].volume, 500);
+  assert.equal(updated.transaction.items[0].satuan, 'Lembar');
+  assert.equal(updated.transaction.items[0].hargaSatuan, 300);
+  assert.equal(updated.transaction.items[0].jumlah, 150000);
+  assert.equal(updated.transaction.items[1].satuan, 'Orang');
+
+  assert.ok(updated.spjPackage);
+  assert.equal(updated.spjPackage.jumlahBruto, 1150000);
+  assert.equal(updated.spjPackage.items.length, 2);
+  assert.equal(updated.spjPackage.items[0].volume, 500);
+  assert.equal(updated.spjPackage.items[0].satuan, 'Lembar');
+  assert.equal(updated.spjPackage.items[1].hargaSatuan, 250000);
+  assert.equal(updated.spjPackage.terbilang, 'Satu Juta Seratus Lima Puluh Ribu Rupiah');
+});
+

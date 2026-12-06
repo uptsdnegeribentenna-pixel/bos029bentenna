@@ -17,6 +17,7 @@ import type {
   JenisBelanja,
   RapbsItem,
   SpjDocumentPackage,
+  SpjLineItem,
   SpjStatus,
 } from '../types/bos';
 import {
@@ -24,9 +25,33 @@ import {
   formatRupiah,
   formatTanggalIndonesia,
   generateDocumentNumbers,
+  normalizeSpjLineItems,
   shiftIsoDate,
   type TransactionUpdateInput,
 } from '../utils/bosLogic';
+
+const SATUAN_OPTIONS = [
+  'Paket',
+  'Lembar',
+  'Rim',
+  'Hari',
+  'Orang',
+  'Buah',
+  'Unit',
+  'Pcs',
+  'Set',
+  'Dus',
+  'Kotak',
+  'Botol',
+  'Buku',
+  'Eks',
+  'Meter',
+  'Roll',
+  'Kegiatan',
+  'Bulan',
+  'Kali',
+  'Jam',
+] as const;
 
 interface TransactionsLedgerProps {
   transactions: BkuTransaction[];
@@ -43,6 +68,7 @@ interface TransactionsLedgerProps {
     npwpPenerima: string;
     jumlahBruto: number;
     jenisBelanja: JenisBelanja;
+    items?: SpjLineItem[];
     autoCreateSpj: boolean;
     nomorNotaPesanan?: string;
     tanggalNotaPesanan?: string;
@@ -106,6 +132,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [npwpPenerima, setNpwpPenerima] = useState('');
   const [jumlahBruto, setJumlahBruto] = useState('');
   const [jenisBelanja, setJenisBelanja] = useState<JenisBelanja>('barang');
+  const [items, setItems] = useState<SpjLineItem[]>([]);
+  const [customSatuanRows, setCustomSatuanRows] = useState<Record<number, boolean>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -136,12 +164,38 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     setNpwpPenerima('');
     setJumlahBruto('');
     setJenisBelanja('barang');
+    setItems([
+      {
+        namaBarang: '',
+        spesifikasi: '',
+        volume: 1,
+        satuan: 'Paket',
+        hargaSatuan: 0,
+        jumlah: 0,
+      },
+    ]);
+    setCustomSatuanRows({});
     setShowModal(true);
   };
 
   const openEditModal = (tx: BkuTransaction) => {
     const linkedSpj = spjByTx.get(tx.id);
     const fallbackNums = generateDocumentNumbers(tx.noBukti, tx.tanggal, 1);
+    const sourceItems =
+      linkedSpj?.items && linkedSpj.items.length > 0
+        ? linkedSpj.items
+        : tx.items && tx.items.length > 0
+          ? tx.items
+          : [
+              {
+                namaBarang: tx.uraian,
+                spesifikasi: 'Sesuai nota transaksi BKU',
+                volume: 1,
+                satuan: 'Paket',
+                hargaSatuan: tx.jumlahBruto,
+                jumlah: tx.jumlahBruto,
+              },
+            ];
 
     setEditingTx(tx);
     setFormError(null);
@@ -174,7 +228,83 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     setNpwpPenerima(tx.npwpPenerima && tx.npwpPenerima !== '-' ? tx.npwpPenerima : '');
     setJumlahBruto(String(tx.jumlahBruto));
     setJenisBelanja(tx.jenisBelanja);
+    setItems(
+      sourceItems.map((it) => ({
+        namaBarang: it.namaBarang || tx.uraian,
+        spesifikasi: it.spesifikasi || '',
+        volume: Number(it.volume) > 0 ? Number(it.volume) : 1,
+        satuan: it.satuan || 'Paket',
+        hargaSatuan: Math.round(Number(it.hargaSatuan) || 0),
+        jumlah: Math.round(
+          (Number(it.volume) > 0 ? Number(it.volume) : 1) *
+            (Number(it.hargaSatuan) || 0)
+        ),
+      }))
+    );
+    setCustomSatuanRows({});
     setShowModal(true);
+  };
+
+  const itemsTotal = useMemo(
+    () => items.reduce((sum, it) => sum + (Number(it.jumlah) || 0), 0),
+    [items]
+  );
+
+  const handleUpdateItem = (
+    index: number,
+    patch: Partial<SpjLineItem>,
+    syncBruto = false
+  ) => {
+    setItems((prev) => {
+      const next = prev.map((it, idx) => {
+        if (idx !== index) return it;
+        const merged = { ...it, ...patch };
+        const vol = Number.isFinite(Number(merged.volume)) ? Math.max(0, Number(merged.volume)) : 0;
+        const harga = Number.isFinite(Number(merged.hargaSatuan))
+          ? Math.max(0, Math.round(Number(merged.hargaSatuan)))
+          : 0;
+        return {
+          ...merged,
+          volume: vol,
+          hargaSatuan: harga,
+          jumlah: Math.round(vol * harga),
+        };
+      });
+      if (syncBruto) {
+        const nextTotal = next.reduce((sum, item) => sum + (Number(item.jumlah) || 0), 0);
+        if (nextTotal > 0) {
+          setJumlahBruto(String(nextTotal));
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleAddItemRow = () => {
+    setItems((prev) => [
+      ...prev,
+      {
+        namaBarang: '',
+        spesifikasi: '',
+        volume: 1,
+        satuan: 'Paket',
+        hargaSatuan: 0,
+        jumlah: 0,
+      },
+    ]);
+  };
+
+  const handleRemoveItemRow = (index: number) => {
+    setItems((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((_, idx) => idx !== index);
+      const nextTotal = next.reduce((sum, item) => sum + (Number(item.jumlah) || 0), 0);
+      if (nextTotal > 0) {
+        setJumlahBruto(String(nextTotal));
+      }
+      return next;
+    });
+    setCustomSatuanRows({});
   };
 
   const ungeneratedCount = transactions.filter((t) => !spjByTx.has(t.id)).length;
@@ -217,6 +347,26 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
       return;
     }
 
+    const preparedItems = normalizeSpjLineItems(
+      items.length > 0
+        ? items.map((it, idx) =>
+            idx === 0 && items.length === 1 && !it.namaBarang.trim() && it.hargaSatuan === 0
+              ? { ...it, namaBarang: uraian.trim(), hargaSatuan: brutoNum }
+              : it
+          )
+        : [
+            {
+              namaBarang: uraian.trim(),
+              spesifikasi: 'Sesuai nota transaksi BKU',
+              volume: 1,
+              satuan: 'Paket',
+              hargaSatuan: brutoNum,
+              jumlah: brutoNum,
+            },
+          ],
+      uraian.trim()
+    );
+
     setSubmitting(true);
     try {
       if (editingTx) {
@@ -236,6 +386,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           npwpPenerima: npwpPenerima.trim() || '-',
           jumlahBruto: brutoNum,
           jenisBelanja,
+          items: preparedItems,
         });
       } else {
         await onCreateTransaction({
@@ -254,6 +405,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           npwpPenerima: npwpPenerima.trim() || '-',
           jumlahBruto: brutoNum,
           jenisBelanja,
+          items: preparedItems,
           autoCreateSpj: true,
         });
       }
@@ -413,6 +565,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                         <p className="mt-0.5 text-[11px] text-slate-500">
                           {tx.penerima} ·{' '}
                           <span className="font-mono">{tx.kodeRekening}</span>
+                          {tx.items.length > 1
+                            ? ` · ${tx.items.length} item belanja`
+                            : tx.items[0]
+                              ? ` · ${tx.items[0].volume} ${tx.items[0].satuan} @ ${formatRupiah(tx.items[0].hargaSatuan)}`
+                              : ''}
                         </p>
                       </td>
                       <td className="px-4 py-3.5 text-right align-top font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
@@ -517,7 +674,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           aria-modal="true"
           aria-labelledby="bku-modal-title"
         >
-          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-slate-200 bg-white shadow-xl">
+          <div className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-xl border border-slate-200 bg-white shadow-xl">
             <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
                 <h2 id="bku-modal-title" className="text-base font-semibold text-slate-900">
@@ -728,7 +885,16 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   id="tx-uraian"
                   type="text"
                   value={uraian}
-                  onChange={(e) => setUraian(e.target.value)}
+                  onChange={(e) => {
+                    const nextUraian = e.target.value;
+                    if (
+                      items.length === 1 &&
+                      (!items[0].namaBarang.trim() || items[0].namaBarang === uraian)
+                    ) {
+                      handleUpdateItem(0, { namaBarang: nextUraian }, false);
+                    }
+                    setUraian(nextUraian);
+                  }}
                   placeholder="Contoh: Pengadaan Buku Paket Bahasa Indonesia Kelas 5"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                 />
@@ -758,10 +924,310 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     min={1}
                     step={1}
                     value={jumlahBruto}
-                    onChange={(e) => setJumlahBruto(e.target.value)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setJumlahBruto(raw);
+                      if (items.length === 1) {
+                        const num = Math.max(0, Math.round(Number(raw) || 0));
+                        const vol = items[0].volume > 0 ? items[0].volume : 1;
+                        handleUpdateItem(
+                          0,
+                          {
+                            hargaSatuan: vol === 1 ? num : Math.round(num / vol),
+                          },
+                          false
+                        );
+                      }
+                    }}
                     placeholder="2500000"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                   />
+                </div>
+              </div>
+
+              {/* View & Input Rincian Transaksi / Belanja (tampil di Nota Pesanan & BAST) */}
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-semibold text-slate-900">
+                        Rincian Transaksi / Belanja
+                      </p>
+                      <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                        {items.length} item
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Isi volume, satuan, dan harga satuan. Hasil rincian ini tampil otomatis pada tabel Nota Pesanan &amp; BAST.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddItemRow}
+                    className="inline-flex items-center gap-1 rounded-lg border border-teal-700 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Item
+                  </button>
+                </div>
+
+                {/* Ringkasan Tabel Rincian Saat Ini */}
+                <div className="mb-3 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="border-b border-slate-200 bg-slate-100/80 text-slate-600">
+                      <tr>
+                        <th className="px-2.5 py-1.5 text-center font-semibold">No</th>
+                        <th className="px-2.5 py-1.5 font-semibold">Barang / Jasa</th>
+                        <th className="px-2.5 py-1.5 text-center font-semibold">Volume &amp; Satuan</th>
+                        <th className="px-2.5 py-1.5 text-right font-semibold">Harga Satuan</th>
+                        <th className="px-2.5 py-1.5 text-right font-semibold">Jumlah</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {items.map((it, idx) => (
+                        <tr key={idx}>
+                          <td className="px-2.5 py-1.5 text-center font-mono text-slate-500">
+                            {idx + 1}
+                          </td>
+                          <td className="px-2.5 py-1.5">
+                            <p className="font-medium text-slate-900">
+                              {it.namaBarang.trim() || uraian.trim() || 'Item belanja'}
+                            </p>
+                            {it.spesifikasi && (
+                              <p className="text-[10px] text-slate-500">{it.spesifikasi}</p>
+                            )}
+                          </td>
+                          <td className="px-2.5 py-1.5 text-center font-mono tabular-nums text-slate-800 whitespace-nowrap">
+                            {it.volume} {it.satuan}
+                          </td>
+                          <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                            {formatRupiah(it.hargaSatuan)}
+                          </td>
+                          <td className="px-2.5 py-1.5 text-right font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                            {formatRupiah(it.jumlah)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Form Input Detail Per Item */}
+                <div className="space-y-2.5">
+                  {items.map((it, idx) => {
+                    const isKnownSatuan = SATUAN_OPTIONS.includes(
+                      it.satuan as (typeof SATUAN_OPTIONS)[number]
+                    );
+                    const isCustomSatuan = Boolean(customSatuanRows[idx]);
+
+                    return (
+                      <div
+                        key={idx}
+                        className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-semibold text-slate-600">
+                            Item #{idx + 1}
+                          </span>
+                          {items.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItemRow(idx)}
+                              aria-label={`Hapus item rincian ${idx + 1}`}
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-red-600 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <div>
+                            <label
+                              htmlFor={`item-nama-${idx}`}
+                              className="mb-1 block text-[11px] font-medium text-slate-700"
+                            >
+                              Nama Barang / Jasa
+                            </label>
+                            <input
+                              id={`item-nama-${idx}`}
+                              type="text"
+                              value={it.namaBarang}
+                              onChange={(e) =>
+                                handleUpdateItem(idx, { namaBarang: e.target.value }, false)
+                              }
+                              placeholder={uraian || 'Contoh: Kertas HVS F4 75 Gsm'}
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`item-spek-${idx}`}
+                              className="mb-1 block text-[11px] font-medium text-slate-700"
+                            >
+                              Spesifikasi / Keterangan
+                            </label>
+                            <input
+                              id={`item-spek-${idx}`}
+                              type="text"
+                              value={it.spesifikasi}
+                              onChange={(e) =>
+                                handleUpdateItem(idx, { spesifikasi: e.target.value }, false)
+                              }
+                              placeholder="Contoh: Isi 500 lembar/rim"
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                          <div>
+                            <label
+                              htmlFor={`item-vol-${idx}`}
+                              className="mb-1 block text-[11px] font-medium text-slate-700"
+                            >
+                              Volume
+                            </label>
+                            <input
+                              id={`item-vol-${idx}`}
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={it.volume}
+                              onChange={(e) =>
+                                handleUpdateItem(
+                                  idx,
+                                  { volume: Number(e.target.value) },
+                                  true
+                                )
+                              }
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor={`item-satuan-${idx}`}
+                              className="mb-1 block text-[11px] font-medium text-slate-700"
+                            >
+                              Satuan
+                            </label>
+                            {isCustomSatuan ? (
+                              <div className="flex gap-1">
+                                <input
+                                  id={`item-satuan-${idx}`}
+                                  type="text"
+                                  value={it.satuan}
+                                  onChange={(e) =>
+                                    handleUpdateItem(idx, { satuan: e.target.value }, false)
+                                  }
+                                  placeholder="Satuan..."
+                                  className="w-full min-w-0 rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCustomSatuanRows((prev) => ({
+                                      ...prev,
+                                      [idx]: false,
+                                    }))
+                                  }
+                                  title="Pilih dari daftar satuan"
+                                  className="shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-2 text-[11px] text-slate-600 hover:bg-slate-100"
+                                >
+                                  Daftar
+                                </button>
+                              </div>
+                            ) : (
+                              <select
+                                id={`item-satuan-${idx}`}
+                                value={it.satuan || 'Paket'}
+                                onChange={(e) => {
+                                  if (e.target.value === '__custom__') {
+                                    setCustomSatuanRows((prev) => ({
+                                      ...prev,
+                                      [idx]: true,
+                                    }));
+                                  } else {
+                                    handleUpdateItem(
+                                      idx,
+                                      { satuan: e.target.value },
+                                      false
+                                    );
+                                  }
+                                }}
+                                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                              >
+                                {SATUAN_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                                {!isKnownSatuan && it.satuan && (
+                                  <option value={it.satuan}>{it.satuan}</option>
+                                )}
+                                <option value="__custom__">+ Satuan Lainnya...</option>
+                              </select>
+                            )}
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor={`item-harga-${idx}`}
+                              className="mb-1 block text-[11px] font-medium text-slate-700"
+                            >
+                              Harga Satuan (Rp)
+                            </label>
+                            <input
+                              id={`item-harga-${idx}`}
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={it.hargaSatuan}
+                              onChange={(e) =>
+                                handleUpdateItem(
+                                  idx,
+                                  { hargaSatuan: Number(e.target.value) },
+                                  true
+                                )
+                              }
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                            />
+                          </div>
+
+                          <div>
+                            <span className="mb-1 block text-[11px] font-medium text-slate-700">
+                              Jumlah
+                            </span>
+                            <div className="flex h-[30px] items-center justify-end rounded-lg border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-semibold tabular-nums text-slate-900">
+                              {formatRupiah(it.jumlah)}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-xs">
+                  <span className="font-medium text-slate-700">
+                    Total Rincian Belanja (Nota Pesanan &amp; BAST):
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold tabular-nums text-slate-900">
+                      {formatRupiah(itemsTotal)}
+                    </span>
+                    {itemsTotal > 0 && Math.round(Number(jumlahBruto) || 0) !== itemsTotal && (
+                      <button
+                        type="button"
+                        onClick={() => setJumlahBruto(String(itemsTotal))}
+                        className="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                      >
+                        Samakan Bruto
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 

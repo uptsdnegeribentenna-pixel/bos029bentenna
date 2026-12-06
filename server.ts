@@ -25,6 +25,7 @@ import {
   applyTransactionUpdate,
   calculateBosTaxes,
   createSpjPackageFromTransaction,
+  normalizeSpjLineItems,
   type TransactionUpdateInput,
 } from './src/utils/bosLogic';
 import {
@@ -227,7 +228,7 @@ async function startServer() {
       jenisBelanja,
       items:
         body.items && body.items.length > 0
-          ? body.items
+          ? normalizeSpjLineItems(body.items, body.uraian)
           : [
               {
                 namaBarang: body.uraian,

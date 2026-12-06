@@ -7,6 +7,7 @@ import type {
   RapbsItem,
   SchoolProfile,
   SpjDocumentPackage,
+  SpjLineItem,
   SpjStatus,
   UserRole,
   VerificationNotification,
@@ -15,6 +16,7 @@ import {
   applyTransactionUpdate,
   calculateBosTaxes,
   createSpjPackageFromTransaction,
+  normalizeSpjLineItems,
   type TransactionUpdateInput,
 } from './bosLogic';
 
@@ -210,6 +212,7 @@ export function applyCreateTransactionToState(
     npwpPenerima: string;
     jumlahBruto: number;
     jenisBelanja: JenisBelanja;
+    items?: SpjLineItem[];
     autoCreateSpj: boolean;
     nomorNotaPesanan?: string;
     tanggalNotaPesanan?: string;
@@ -233,6 +236,20 @@ export function applyCreateTransactionToState(
   const txId = `tx-${Date.now()}`;
   const noBukti =
     payload.noBukti || `BKU-${String(state.transactions.length + 1).padStart(3, '0')}`;
+  const normalizedItems =
+    payload.items && payload.items.length > 0
+      ? normalizeSpjLineItems(payload.items, payload.uraian)
+      : [
+          {
+            namaBarang: payload.uraian,
+            spesifikasi: 'Sesuai Nota Pesanan & BKU BOS',
+            volume: 1,
+            satuan: 'Paket',
+            hargaSatuan: bruto,
+            jumlah: bruto,
+          },
+        ];
+
   const tx: BkuTransaction = {
     id: txId,
     tanggal: payload.tanggal || new Date().toISOString().slice(0, 10),
@@ -250,16 +267,7 @@ export function applyCreateTransactionToState(
     pph23: tax.pph23,
     jumlahNetto: tax.netto,
     jenisBelanja: payload.jenisBelanja,
-    items: [
-      {
-        namaBarang: payload.uraian,
-        spesifikasi: 'Sesuai Nota Pesanan & BKU BOS',
-        volume: 1,
-        satuan: 'Paket',
-        hargaSatuan: bruto,
-        jumlah: bruto,
-      },
-    ],
+    items: normalizedItems,
     source: 'manual',
     nomorNotaPesanan: payload.nomorNotaPesanan?.trim() || undefined,
     tanggalNotaPesanan: payload.tanggalNotaPesanan?.trim() || undefined,
