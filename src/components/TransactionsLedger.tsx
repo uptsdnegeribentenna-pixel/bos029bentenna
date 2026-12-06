@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type {
   BkuTransaction,
+  FakturFormat,
   JenisBelanja,
   RapbsItem,
   SpjDocumentPackage,
@@ -22,11 +23,12 @@ import type {
   SpjStatus,
 } from '../types/bos';
 import {
-  calculateBosTaxes,
+  computeTransactionTaxes,
   formatRupiah,
   formatTanggalIndonesia,
   generateDocumentNumbers,
   normalizeSpjLineItems,
+  resolveFakturFormat,
   shiftIsoDate,
   type TransactionUpdateInput,
 } from '../utils/bosLogic';
@@ -70,6 +72,7 @@ interface TransactionsLedgerProps {
     npwpPenerima: string;
     jumlahBruto: number;
     jenisBelanja: JenisBelanja;
+    fakturFormat?: FakturFormat;
     items?: SpjLineItem[];
     autoCreateSpj: boolean;
     nomorNotaPesanan?: string;
@@ -145,6 +148,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   const [npwpPenerima, setNpwpPenerima] = useState('');
   const [jumlahBruto, setJumlahBruto] = useState('');
   const [jenisBelanja, setJenisBelanja] = useState<JenisBelanja>('barang');
+  const [fakturFormat, setFakturFormat] = useState<FakturFormat>('faktur_belanja');
+  const [fakturFormatTouched, setFakturFormatTouched] = useState(false);
   const [items, setItems] = useState<SpjLineItem[]>([]);
   const [customSatuanRows, setCustomSatuanRows] = useState<Record<number, boolean>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -179,6 +184,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     setNpwpPenerima('');
     setJumlahBruto('');
     setJenisBelanja('barang');
+    setFakturFormat('faktur_belanja');
+    setFakturFormatTouched(false);
     setItems([
       {
         namaBarang: '',
@@ -253,6 +260,8 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     setNpwpPenerima(tx.npwpPenerima && tx.npwpPenerima !== '-' ? tx.npwpPenerima : '');
     setJumlahBruto(String(tx.jumlahBruto));
     setJenisBelanja(tx.jenisBelanja);
+    setFakturFormat(linkedSpj?.fakturFormat || tx.fakturFormat || resolveFakturFormat(tx));
+    setFakturFormatTouched(true);
     setItems(
       sourceItems.map((it) => ({
         namaBarang: it.namaBarang || tx.uraian,
@@ -264,6 +273,10 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           (Number(it.volume) > 0 ? Number(it.volume) : 1) *
             (Number(it.hargaSatuan) || 0)
         ),
+        ...(it.jabatanPeran ? { jabatanPeran: it.jabatanPeran } : {}),
+        ...(it.nipGolongan ? { nipGolongan: it.nipGolongan } : {}),
+        ...(it.tujuanTanggal ? { tujuanTanggal: it.tujuanTanggal } : {}),
+        ...(it.pajakPph21 !== undefined ? { pajakPph21: Number(it.pajakPph21) || 0 } : {}),
       }))
     );
     setCustomSatuanRows({});
@@ -306,15 +319,22 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
   };
 
   const handleAddItemRow = () => {
+    const defaultSatuan =
+      fakturFormat === 'honorarium'
+        ? 'Bulan'
+        : fakturFormat === 'sppd'
+          ? 'Hari'
+          : 'Paket';
     setItems((prev) => [
       ...prev,
       {
         namaBarang: '',
         spesifikasi: '',
         volume: 1,
-        satuan: 'Paket',
+        satuan: defaultSatuan,
         hargaSatuan: 0,
         jumlah: 0,
+        ...(fakturFormat === 'honorarium' ? { pajakPph21: 0 } : {}),
       },
     ]);
   };
@@ -356,11 +376,12 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
     });
   }, [transactions, spjByTx, filter, search]);
 
-  const liveTaxPreview = calculateBosTaxes(
+  const liveTaxPreview = computeTransactionTaxes(
     Number(jumlahBruto) || 0,
     jenisBelanja,
     Boolean(npwpPenerima.trim() && npwpPenerima.trim() !== '-'),
-    true
+    fakturFormat,
+    items
   );
 
   const handleSubmitForm = async (e: React.FormEvent) => {
@@ -413,6 +434,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           npwpPenerima: npwpPenerima.trim() || '-',
           jumlahBruto: brutoNum,
           jenisBelanja,
+          fakturFormat,
           items: preparedItems,
         });
       } else {
@@ -434,6 +456,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
           npwpPenerima: npwpPenerima.trim() || '-',
           jumlahBruto: brutoNum,
           jenisBelanja,
+          fakturFormat,
           items: preparedItems,
           autoCreateSpj: true,
         });
@@ -863,20 +886,45 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="tx-jenis" className="mb-1 block text-xs font-medium text-slate-700">
-                  Jenis Belanja
-                </label>
-                <select
-                  id="tx-jenis"
-                  value={jenisBelanja}
-                  onChange={(e) => setJenisBelanja(e.target.value as JenisBelanja)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
-                >
-                  <option value="barang">Belanja Barang / Habis Pakai</option>
-                  <option value="modal">Belanja Modal / Peralatan</option>
-                  <option value="jasa">Belanja Jasa / Servis</option>
-                </select>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="tx-jenis" className="mb-1 block text-xs font-medium text-slate-700">
+                    Jenis Belanja
+                  </label>
+                  <select
+                    id="tx-jenis"
+                    value={jenisBelanja}
+                    onChange={(e) => setJenisBelanja(e.target.value as JenisBelanja)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  >
+                    <option value="barang">Belanja Barang / Habis Pakai</option>
+                    <option value="modal">Belanja Modal / Peralatan</option>
+                    <option value="jasa">Belanja Jasa / Servis / Honorarium</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="tx-faktur-format" className="mb-1 block text-xs font-medium text-slate-700">
+                    Format Faktur / Daftar Penerimaan
+                  </label>
+                  <select
+                    id="tx-faktur-format"
+                    value={fakturFormat}
+                    onChange={(e) => {
+                      const nextFmt = e.target.value as FakturFormat;
+                      setFakturFormat(nextFmt);
+                      setFakturFormatTouched(true);
+                      if (nextFmt === 'honorarium' || nextFmt === 'sppd') {
+                        setJenisBelanja('jasa');
+                      }
+                    }}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                  >
+                    <option value="faktur_belanja">Faktur Belanja Barang / Jasa</option>
+                    <option value="honorarium">Daftar Penerimaan Honorarium</option>
+                    <option value="sppd">Daftar Penerimaan Biaya SPPD</option>
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -950,6 +998,16 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                   value={uraian}
                   onChange={(e) => {
                     const nextUraian = e.target.value;
+                    if (!fakturFormatTouched) {
+                      const detected = resolveFakturFormat({
+                        fakturFormat: undefined,
+                        uraian: nextUraian,
+                      });
+                      setFakturFormat(detected);
+                      if (detected === 'honorarium' || detected === 'sppd') {
+                        setJenisBelanja('jasa');
+                      }
+                    }
                     if (
                       items.length === 1 &&
                       (!items[0].namaBarang.trim() || items[0].namaBarang === uraian)
@@ -958,7 +1016,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     }
                     setUraian(nextUraian);
                   }}
-                  placeholder="Contoh: Pengadaan Buku Paket Bahasa Indonesia Kelas 5"
+                  placeholder="Contoh: Honorarium Guru Honorer / Biaya Perjalanan Dinas (SPPD) / Pengadaan ATK"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
                 />
               </div>
@@ -1008,20 +1066,28 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 </div>
               </div>
 
-              {/* View & Input Rincian Transaksi / Belanja (tampil di Nota Pesanan & BAST) */}
+              {/* View & Input Rincian Transaksi / Belanja / Daftar Penerimaan */}
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
                       <p className="text-xs font-semibold text-slate-900">
-                        Rincian Transaksi / Belanja
+                        {fakturFormat === 'honorarium'
+                          ? 'Daftar Penerimaan Honorarium'
+                          : fakturFormat === 'sppd'
+                            ? 'Daftar Penerimaan Biaya Perjalanan Dinas (SPPD)'
+                            : 'Rincian Transaksi / Belanja'}
                       </p>
                       <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
-                        {items.length} item
+                        {items.length} {fakturFormat === 'faktur_belanja' ? 'item' : 'penerima'}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-500">
-                      Isi volume, satuan, dan harga satuan. Hasil rincian ini tampil otomatis pada tabel Nota Pesanan &amp; BAST.
+                      {fakturFormat === 'honorarium'
+                        ? 'Isi nama penerima, jabatan/peran, volume, satuan, besaran honor, dan potongan PPh 21. Hasil tampil otomatis pada Daftar Penerimaan Honorarium, Nota Pesanan & BAST.'
+                        : fakturFormat === 'sppd'
+                          ? 'Isi nama pelaksana, NIP/Golongan, tujuan/tanggal dinas, lama perjalanan, dan tarif. Hasil tampil otomatis pada Daftar Penerimaan SPPD, Nota Pesanan & BAST.'
+                          : 'Isi volume, satuan, dan harga satuan. Hasil rincian ini tampil otomatis pada tabel Nota Pesanan, Faktur & BAST.'}
                     </p>
                   </div>
                   <button
@@ -1030,7 +1096,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     className="inline-flex items-center gap-1 rounded-lg border border-teal-700 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 transition-colors"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Tambah Item
+                    {fakturFormat === 'faktur_belanja' ? 'Tambah Item' : 'Tambah Penerima'}
                   </button>
                 </div>
 
@@ -1040,37 +1106,84 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                     <thead className="border-b border-slate-200 bg-slate-100/80 text-slate-600">
                       <tr>
                         <th className="px-2.5 py-1.5 text-center font-semibold">No</th>
-                        <th className="px-2.5 py-1.5 font-semibold">Barang / Jasa</th>
+                        <th className="px-2.5 py-1.5 font-semibold">
+                          {fakturFormat === 'honorarium'
+                            ? 'Nama Penerima'
+                            : fakturFormat === 'sppd'
+                              ? 'Nama Pelaksana / NIP'
+                              : 'Barang / Jasa'}
+                        </th>
+                        {fakturFormat === 'honorarium' && (
+                          <th className="px-2.5 py-1.5 font-semibold">Jabatan / Tugas</th>
+                        )}
+                        {fakturFormat === 'sppd' && (
+                          <th className="px-2.5 py-1.5 font-semibold">Tujuan &amp; Tanggal</th>
+                        )}
                         <th className="px-2.5 py-1.5 text-center font-semibold">Volume &amp; Satuan</th>
-                        <th className="px-2.5 py-1.5 text-right font-semibold">Harga Satuan</th>
-                        <th className="px-2.5 py-1.5 text-right font-semibold">Jumlah</th>
+                        <th className="px-2.5 py-1.5 text-right font-semibold">
+                          {fakturFormat === 'honorarium'
+                            ? 'Besaran'
+                            : fakturFormat === 'sppd'
+                              ? 'Tarif'
+                              : 'Harga Satuan'}
+                        </th>
+                        {fakturFormat === 'honorarium' && (
+                          <th className="px-2.5 py-1.5 text-right font-semibold">PPh 21</th>
+                        )}
+                        <th className="px-2.5 py-1.5 text-right font-semibold">
+                          {fakturFormat === 'honorarium' ? 'Netto' : 'Jumlah'}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {items.map((it, idx) => (
-                        <tr key={idx}>
-                          <td className="px-2.5 py-1.5 text-center font-mono text-slate-500">
-                            {idx + 1}
-                          </td>
-                          <td className="px-2.5 py-1.5">
-                            <p className="font-medium text-slate-900">
-                              {it.namaBarang.trim() || uraian.trim() || 'Item belanja'}
-                            </p>
-                            {it.spesifikasi && (
-                              <p className="text-[10px] text-slate-500">{it.spesifikasi}</p>
+                      {items.map((it, idx) => {
+                        const pph21Row = Math.max(0, Math.round(Number(it.pajakPph21) || 0));
+                        const nettoRow = Math.max(0, it.jumlah - pph21Row);
+                        return (
+                          <tr key={idx}>
+                            <td className="px-2.5 py-1.5 text-center font-mono text-slate-500">
+                              {idx + 1}
+                            </td>
+                            <td className="px-2.5 py-1.5">
+                              <p className="font-medium text-slate-900">
+                                {it.namaBarang.trim() || uraian.trim() || 'Item belanja'}
+                              </p>
+                              {fakturFormat === 'sppd' && it.nipGolongan && (
+                                <p className="font-mono text-[10px] text-slate-500">
+                                  NIP/Gol: {it.nipGolongan}
+                                </p>
+                              )}
+                              {it.spesifikasi && (
+                                <p className="text-[10px] text-slate-500">{it.spesifikasi}</p>
+                              )}
+                            </td>
+                            {fakturFormat === 'honorarium' && (
+                              <td className="px-2.5 py-1.5 text-slate-700">
+                                {it.jabatanPeran || '-'}
+                              </td>
                             )}
-                          </td>
-                          <td className="px-2.5 py-1.5 text-center font-mono tabular-nums text-slate-800 whitespace-nowrap">
-                            {it.volume} {it.satuan}
-                          </td>
-                          <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                            {formatRupiah(it.hargaSatuan)}
-                          </td>
-                          <td className="px-2.5 py-1.5 text-right font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
-                            {formatRupiah(it.jumlah)}
-                          </td>
-                        </tr>
-                      ))}
+                            {fakturFormat === 'sppd' && (
+                              <td className="px-2.5 py-1.5 text-slate-700">
+                                {it.tujuanTanggal || '-'}
+                              </td>
+                            )}
+                            <td className="px-2.5 py-1.5 text-center font-mono tabular-nums text-slate-800 whitespace-nowrap">
+                              {it.volume} {it.satuan}
+                            </td>
+                            <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                              {formatRupiah(it.hargaSatuan)}
+                            </td>
+                            {fakturFormat === 'honorarium' && (
+                              <td className="px-2.5 py-1.5 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">
+                                {formatRupiah(pph21Row)}
+                              </td>
+                            )}
+                            <td className="px-2.5 py-1.5 text-right font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                              {formatRupiah(fakturFormat === 'honorarium' ? nettoRow : it.jumlah)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1090,7 +1203,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono text-[11px] font-semibold text-slate-600">
-                            Item #{idx + 1}
+                            {fakturFormat === 'faktur_belanja' ? `Item #${idx + 1}` : `Penerima #${idx + 1}`}
                           </span>
                           {items.length > 1 && (
                             <button
@@ -1111,7 +1224,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                               htmlFor={`item-nama-${idx}`}
                               className="mb-1 block text-[11px] font-medium text-slate-700"
                             >
-                              Nama Barang / Jasa
+                              {fakturFormat === 'honorarium'
+                                ? 'Nama Penerima Honorarium'
+                                : fakturFormat === 'sppd'
+                                  ? 'Nama Pelaksana SPPD'
+                                  : 'Nama Barang / Jasa'}
                             </label>
                             <input
                               id={`item-nama-${idx}`}
@@ -1120,16 +1237,69 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                               onChange={(e) =>
                                 handleUpdateItem(idx, { namaBarang: e.target.value }, false)
                               }
-                              placeholder={uraian || 'Contoh: Kertas HVS F4 75 Gsm'}
+                              placeholder={
+                                fakturFormat === 'honorarium'
+                                  ? 'Contoh: Andi Rahmawati, S.Pd.'
+                                  : fakturFormat === 'sppd'
+                                    ? 'Contoh: Yanto Priyatmo, S.Pd.'
+                                    : uraian || 'Contoh: Kertas HVS F4 75 Gsm'
+                              }
                               className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                             />
                           </div>
+
+                          {fakturFormat === 'honorarium' && (
+                            <div>
+                              <label
+                                htmlFor={`item-jabatan-${idx}`}
+                                className="mb-1 block text-[11px] font-medium text-slate-700"
+                              >
+                                Jabatan / Tugas
+                              </label>
+                              <input
+                                id={`item-jabatan-${idx}`}
+                                type="text"
+                                value={it.jabatanPeran || ''}
+                                onChange={(e) =>
+                                  handleUpdateItem(idx, { jabatanPeran: e.target.value }, false)
+                                }
+                                placeholder="Contoh: Guru Honorer / Narasumber / Operator"
+                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                              />
+                            </div>
+                          )}
+
+                          {fakturFormat === 'sppd' && (
+                            <div>
+                              <label
+                                htmlFor={`item-nip-${idx}`}
+                                className="mb-1 block text-[11px] font-medium text-slate-700"
+                              >
+                                NIP / Golongan
+                              </label>
+                              <input
+                                id={`item-nip-${idx}`}
+                                type="text"
+                                value={it.nipGolongan || ''}
+                                onChange={(e) =>
+                                  handleUpdateItem(idx, { nipGolongan: e.target.value }, false)
+                                }
+                                placeholder="Contoh: 198008302005021004 / III.c"
+                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                              />
+                            </div>
+                          )}
+
                           <div>
                             <label
                               htmlFor={`item-spek-${idx}`}
                               className="mb-1 block text-[11px] font-medium text-slate-700"
                             >
-                              Spesifikasi / Keterangan
+                              {fakturFormat === 'honorarium'
+                                ? 'Periode / Keterangan'
+                                : fakturFormat === 'sppd'
+                                  ? 'Rincian Komponen Biaya'
+                                  : 'Spesifikasi / Keterangan'}
                             </label>
                             <input
                               id={`item-spek-${idx}`}
@@ -1138,13 +1308,44 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                               onChange={(e) =>
                                 handleUpdateItem(idx, { spesifikasi: e.target.value }, false)
                               }
-                              placeholder="Contoh: Isi 500 lembar/rim"
+                              placeholder={
+                                fakturFormat === 'honorarium'
+                                  ? 'Contoh: Bulan Maret 2026'
+                                  : fakturFormat === 'sppd'
+                                    ? 'Contoh: Transport + Uang Harian'
+                                    : 'Contoh: Isi 500 lembar/rim'
+                              }
                               className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
                             />
                           </div>
+
+                          {fakturFormat === 'sppd' && (
+                            <div>
+                              <label
+                                htmlFor={`item-tujuan-${idx}`}
+                                className="mb-1 block text-[11px] font-medium text-slate-700"
+                              >
+                                Tujuan &amp; Tanggal Perjalanan
+                              </label>
+                              <input
+                                id={`item-tujuan-${idx}`}
+                                type="text"
+                                value={it.tujuanTanggal || ''}
+                                onChange={(e) =>
+                                  handleUpdateItem(idx, { tujuanTanggal: e.target.value }, false)
+                                }
+                                placeholder="Contoh: Dinas Pendidikan Kab. Luwu Utara (12–13 Mar 2026)"
+                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                              />
+                            </div>
+                          )}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        <div
+                          className={`grid grid-cols-2 gap-2.5 ${
+                            fakturFormat === 'honorarium' ? 'sm:grid-cols-5' : 'sm:grid-cols-4'
+                          }`}
+                        >
                           <div>
                             <label
                               htmlFor={`item-vol-${idx}`}
@@ -1240,7 +1441,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                               htmlFor={`item-harga-${idx}`}
                               className="mb-1 block text-[11px] font-medium text-slate-700"
                             >
-                              Harga Satuan (Rp)
+                              {fakturFormat === 'honorarium'
+                                ? 'Besaran (Rp)'
+                                : fakturFormat === 'sppd'
+                                  ? 'Tarif Satuan (Rp)'
+                                  : 'Harga Satuan (Rp)'}
                             </label>
                             <input
                               id={`item-harga-${idx}`}
@@ -1259,12 +1464,42 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                             />
                           </div>
 
+                          {fakturFormat === 'honorarium' && (
+                            <div>
+                              <label
+                                htmlFor={`item-pph21-${idx}`}
+                                className="mb-1 block text-[11px] font-medium text-slate-700"
+                              >
+                                PPh 21 (Rp)
+                              </label>
+                              <input
+                                id={`item-pph21-${idx}`}
+                                type="number"
+                                min={0}
+                                step={1}
+                                value={it.pajakPph21 ?? 0}
+                                onChange={(e) =>
+                                  handleUpdateItem(
+                                    idx,
+                                    { pajakPph21: Math.max(0, Math.round(Number(e.target.value) || 0)) },
+                                    false
+                                  )
+                                }
+                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
+                              />
+                            </div>
+                          )}
+
                           <div>
                             <span className="mb-1 block text-[11px] font-medium text-slate-700">
-                              Jumlah
+                              {fakturFormat === 'honorarium' ? 'Diterima (Netto)' : 'Jumlah'}
                             </span>
                             <div className="flex h-[30px] items-center justify-end rounded-lg border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-semibold tabular-nums text-slate-900">
-                              {formatRupiah(it.jumlah)}
+                              {formatRupiah(
+                                fakturFormat === 'honorarium'
+                                  ? Math.max(0, it.jumlah - Math.max(0, Math.round(Number(it.pajakPph21) || 0)))
+                                  : it.jumlah
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1275,7 +1510,11 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-xs">
                   <span className="font-medium text-slate-700">
-                    Total Rincian Belanja (Nota Pesanan &amp; BAST):
+                    {fakturFormat === 'honorarium'
+                      ? 'Total Bruto Daftar Honorarium:'
+                      : fakturFormat === 'sppd'
+                        ? 'Total Biaya Perjalanan Dinas (SPPD):'
+                        : 'Total Rincian Belanja (Nota Pesanan & BAST):'}
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold tabular-nums text-slate-900">
@@ -1297,7 +1536,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="tx-alamat" className="mb-1 block text-xs font-medium text-slate-700">
-                    Alamat Rekanan
+                    {fakturFormat === 'faktur_belanja' ? 'Alamat Rekanan' : 'Alamat / Unit Kerja Penerima'}
                   </label>
                   <input
                     id="tx-alamat"
@@ -1310,7 +1549,7 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
                 </div>
                 <div>
                   <label htmlFor="tx-npwp" className="mb-1 block text-xs font-medium text-slate-700">
-                    NPWP Rekanan (Opsional)
+                    NPWP Rekanan / Penerima (Opsional)
                   </label>
                   <input
                     id="tx-npwp"
@@ -1325,11 +1564,19 @@ export const TransactionsLedger: React.FC<TransactionsLedgerProps> = ({
 
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-slate-600">Estimasi Pajak BOS (PPN/PPh):</span>
+                  <span className="text-slate-600">
+                    {fakturFormat === 'honorarium'
+                      ? 'Potongan Pajak Honorarium (PPh 21):'
+                      : fakturFormat === 'sppd'
+                        ? 'Ketentuan Pajak SPPD:'
+                        : 'Estimasi Pajak BOS (PPN/PPh):'}
+                  </span>
                   <span className="font-mono font-medium tabular-nums text-slate-900">
-                    PPN {formatRupiah(liveTaxPreview.ppn)} · PPh22{' '}
-                    {formatRupiah(liveTaxPreview.pph22)} · PPh23{' '}
-                    {formatRupiah(liveTaxPreview.pph23)}
+                    {fakturFormat === 'honorarium'
+                      ? `PPh 21 ${formatRupiah(liveTaxPreview.pph21)}`
+                      : fakturFormat === 'sppd'
+                        ? 'Bebas Pajak (Perjalanan Dinas / SPPD)'
+                        : `PPN ${formatRupiah(liveTaxPreview.ppn)} · PPh22 ${formatRupiah(liveTaxPreview.pph22)} · PPh23 ${formatRupiah(liveTaxPreview.pph23)}`}
                   </span>
                 </div>
                 <div className="mt-1 flex items-center justify-between">

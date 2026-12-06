@@ -1,5 +1,6 @@
 import type {
   BkuTransaction,
+  FakturFormat,
   JenisBelanja,
   RapbsItem,
   RapbsMatchSummary,
@@ -265,6 +266,53 @@ export function resolveNomorFaktur(
   return generateDocumentNumbers(spj.noBuktiBku, spj.tanggalKuitansi, seq).nomorFaktur;
 }
 
+export function resolveFakturFormat(
+  record: Pick<SpjDocumentPackage, 'fakturFormat' | 'uraianKegiatan'> | Pick<BkuTransaction, 'fakturFormat' | 'uraian'>
+): FakturFormat {
+  if (record.fakturFormat === 'honorarium' || record.fakturFormat === 'sppd' || record.fakturFormat === 'faktur_belanja') {
+    return record.fakturFormat;
+  }
+  const text =
+    'uraianKegiatan' in record
+      ? record.uraianKegiatan
+      : record.uraian;
+  if (/\b(sppd|perjalanan\s+dinas|uang\s+saku|transport\s+lokal)\b/i.test(text || '')) {
+    return 'sppd';
+  }
+  if (/\b(honorarium|honor|insentif|narasumber|upah\s+mengajar)\b/i.test(text || '')) {
+    return 'honorarium';
+  }
+  return 'faktur_belanja';
+}
+
+export function computeTransactionTaxes(
+  bruto: number,
+  jenisBelanja: JenisBelanja,
+  hasNpwp: boolean,
+  fakturFormat: FakturFormat,
+  items: SpjLineItem[]
+): { ppn: number; pph21: number; pph22: number; pph23: number; netto: number } {
+  const safeBruto = Math.max(0, Math.round(bruto));
+  if (fakturFormat === 'sppd') {
+    return { ppn: 0, pph21: 0, pph22: 0, pph23: 0, netto: safeBruto };
+  }
+  if (fakturFormat === 'honorarium') {
+    const itemPph21 = items.reduce(
+      (sum, it) => sum + Math.max(0, Math.round(Number(it.pajakPph21) || 0)),
+      0
+    );
+    const pph21 = Math.min(safeBruto, itemPph21);
+    return {
+      ppn: 0,
+      pph21,
+      pph22: 0,
+      pph23: 0,
+      netto: Math.max(0, safeBruto - pph21),
+    };
+  }
+  return calculateBosTaxes(safeBruto, jenisBelanja, hasNpwp, true);
+}
+
 export function computeDocumentFingerprint(input: {
   id: string;
   nomorNotaPesanan: string;
@@ -392,6 +440,7 @@ export function createSpjPackageFromTransaction(
     kodeRekening: tx.kodeRekening,
     uraianKegiatan: tx.uraian,
     jenisBelanja: tx.jenisBelanja,
+    fakturFormat: tx.fakturFormat || resolveFakturFormat(tx),
     items,
     jumlahBruto: tx.jumlahBruto,
     ppn: tx.ppn,
@@ -419,6 +468,7 @@ export interface TransactionUpdateInput {
   npwpPenerima?: string;
   jumlahBruto?: number;
   jenisBelanja?: JenisBelanja;
+  fakturFormat?: FakturFormat;
   items?: SpjLineItem[];
   nomorNotaPesanan?: string;
   tanggalNotaPesanan?: string;
@@ -442,6 +492,10 @@ export function normalizeSpjLineItems(
           : 1;
       const hargaSatuan = Math.max(0, Math.round(Number(it.hargaSatuan) || 0));
       const jumlah = Math.round(volume * hargaSatuan);
+      const pajakPph21 =
+        it.pajakPph21 !== undefined && Number.isFinite(Number(it.pajakPph21))
+          ? Math.max(0, Math.round(Number(it.pajakPph21)))
+          : undefined;
       return {
         namaBarang: it.namaBarang?.trim() || fallbackUraian,
         spesifikasi: it.spesifikasi?.trim() || '-',
@@ -449,6 +503,10 @@ export function normalizeSpjLineItems(
         satuan: it.satuan?.trim() || 'Paket',
         hargaSatuan,
         jumlah,
+        ...(it.jabatanPeran?.trim() ? { jabatanPeran: it.jabatanPeran.trim() } : {}),
+        ...(it.nipGolongan?.trim() ? { nipGolongan: it.nipGolongan.trim() } : {}),
+        ...(it.tujuanTanggal?.trim() ? { tujuanTanggal: it.tujuanTanggal.trim() } : {}),
+        ...(pajakPph21 !== undefined ? { pajakPph21 } : {}),
       };
     });
 }
@@ -467,6 +525,11 @@ export function applyTransactionUpdate(
   const alamatPenerima = patch.alamatPenerima?.trim() || existingTx.alamatPenerima;
   const npwpPenerima = patch.npwpPenerima?.trim() || existingTx.npwpPenerima || '-';
   const jenisBelanja = patch.jenisBelanja || existingTx.jenisBelanja;
+  const fakturFormat =
+    patch.fakturFormat ||
+    existingTx.fakturFormat ||
+    existingSpj?.fakturFormat ||
+    resolveFakturFormat({ fakturFormat: undefined, uraian });
 
   const hasPatchedItems = Array.isArray(patch.items) && patch.items.length > 0;
   const normalizedPatchedItems = hasPatchedItems
@@ -482,9 +545,6 @@ export function applyTransactionUpdate(
       : normalizedPatchedItems && patchedItemsSum > 0
         ? patchedItemsSum
         : existingTx.jumlahBruto;
-
-  const hasNpwp = Boolean(npwpPenerima && npwpPenerima !== '-');
-  const tax = calculateBosTaxes(bruto, jenisBelanja, hasNpwp, true);
 
   let items: SpjLineItem[];
   if (normalizedPatchedItems && normalizedPatchedItems.length > 0) {
@@ -519,6 +579,9 @@ export function applyTransactionUpdate(
       },
     ];
   }
+
+  const hasNpwp = Boolean(npwpPenerima && npwpPenerima !== '-');
+  const tax = computeTransactionTaxes(bruto, jenisBelanja, hasNpwp, fakturFormat, items);
 
   const seqMatch = existingSpj ? /\/(\d+)\//.exec(existingSpj.nomorNotaPesanan) : null;
   const seq = seqMatch ? Number(seqMatch[1]) : 1;
@@ -571,6 +634,7 @@ export function applyTransactionUpdate(
     alamatPenerima,
     npwpPenerima,
     jenisBelanja,
+    fakturFormat,
     jumlahBruto: bruto,
     ppn: tax.ppn,
     pph21: tax.pph21,
@@ -623,6 +687,7 @@ export function applyTransactionUpdate(
     kodeRekening,
     uraianKegiatan: uraian,
     jenisBelanja,
+    fakturFormat,
     items,
     jumlahBruto: bruto,
     ppn: tax.ppn,

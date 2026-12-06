@@ -8,6 +8,8 @@ export type SpjStatus =
 
 export type JenisBelanja = 'barang' | 'jasa' | 'modal';
 
+export type FakturFormat = 'faktur_belanja' | 'honorarium' | 'sppd';
+
 export interface SchoolProfile {
   namaSekolah: string;
   npsn: string;
@@ -58,6 +60,10 @@ export interface SpjLineItem {
   satuan: string;
   hargaSatuan: number;
   jumlah: number;
+  jabatanPeran?: string;
+  nipGolongan?: string;
+  tujuanTanggal?: string;
+  pajakPph21?: number;
 }
 
 export interface BkuTransaction {
@@ -77,6 +83,7 @@ export interface BkuTransaction {
   pph23: number;
   jumlahNetto: number;
   jenisBelanja: JenisBelanja;
+  fakturFormat?: FakturFormat;
   items: SpjLineItem[];
   source: 'bku_pdf' | 'rapbs_pdf' | 'manual' | 'seed';
   spjId?: string;
@@ -123,6 +130,7 @@ export interface SpjDocumentPackage {
   kodeRekening: string;
   uraianKegiatan: string;
   jenisBelanja: JenisBelanja;
+  fakturFormat?: FakturFormat;
   items: SpjLineItem[];
   jumlahBruto: number;
   ppn: number;

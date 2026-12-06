@@ -3,6 +3,7 @@ import type {
   BkuTransaction,
   BosAppState,
   DigitalSignature,
+  FakturFormat,
   JenisBelanja,
   RapbsItem,
   SchoolProfile,
@@ -14,9 +15,10 @@ import type {
 } from '../types/bos';
 import {
   applyTransactionUpdate,
-  calculateBosTaxes,
+  computeTransactionTaxes,
   createSpjPackageFromTransaction,
   normalizeSpjLineItems,
+  resolveFakturFormat,
   type TransactionUpdateInput,
 } from './bosLogic';
 
@@ -212,6 +214,7 @@ export function applyCreateTransactionToState(
     npwpPenerima: string;
     jumlahBruto: number;
     jenisBelanja: JenisBelanja;
+    fakturFormat?: FakturFormat;
     items?: SpjLineItem[];
     autoCreateSpj: boolean;
     nomorNotaPesanan?: string;
@@ -228,13 +231,6 @@ export function applyCreateTransactionToState(
   notification: VerificationNotification | null;
 } {
   const bruto = Math.round(Number(payload.jumlahBruto));
-  const tax = calculateBosTaxes(
-    bruto,
-    payload.jenisBelanja,
-    Boolean(payload.npwpPenerima && payload.npwpPenerima !== '-'),
-    true
-  );
-
   const txId = `tx-${Date.now()}`;
   const noBukti =
     payload.noBukti || `BKU-${String(state.transactions.length + 1).padStart(3, '0')}`;
@@ -251,6 +247,17 @@ export function applyCreateTransactionToState(
             jumlah: bruto,
           },
         ];
+
+  const fakturFormat =
+    payload.fakturFormat ||
+    resolveFakturFormat({ fakturFormat: undefined, uraian: payload.uraian });
+  const tax = computeTransactionTaxes(
+    bruto,
+    payload.jenisBelanja,
+    Boolean(payload.npwpPenerima && payload.npwpPenerima !== '-'),
+    fakturFormat,
+    normalizedItems
+  );
 
   const tx: BkuTransaction = {
     id: txId,
@@ -269,6 +276,7 @@ export function applyCreateTransactionToState(
     pph23: tax.pph23,
     jumlahNetto: tax.netto,
     jenisBelanja: payload.jenisBelanja,
+    fakturFormat,
     items: normalizedItems,
     source: 'manual',
     nomorNotaPesanan: payload.nomorNotaPesanan?.trim() || undefined,

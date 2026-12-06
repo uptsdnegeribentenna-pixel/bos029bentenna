@@ -1,4 +1,4 @@
-import type { SpjDocumentPackage } from '../types/bos';
+import type { FakturFormat, SpjDocumentPackage } from '../types/bos';
 import { buildSpjPdf, type SpjDocType } from './pdfGenerator';
 
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
@@ -161,9 +161,14 @@ export async function uploadBlobToDrive(
 
 export async function buildSpjPdfForDrive(
   spj: SpjDocumentPackage,
-  kind: SpjDocType
+  kind: SpjDocType,
+  fakturFormat?: FakturFormat
 ): Promise<{ blob: Blob; base64: string; fileName: string }> {
-  const { doc, base64, fileName } = await buildSpjPdf(spj, kind);
+  const { doc, base64, fileName } = await buildSpjPdf(
+    spj,
+    kind,
+    fakturFormat ? { fakturFormat } : undefined
+  );
   const blob = doc.output('blob');
   return { blob, base64, fileName };
 }

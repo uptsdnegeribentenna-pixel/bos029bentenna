@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   AlertTriangle,
 } from 'lucide-react';
-import type { DigitalSignature, SpjDocumentPackage, UserRole } from '../types/bos';
+import type { DigitalSignature, FakturFormat, SpjDocumentPackage, UserRole } from '../types/bos';
 import {
   extractKuitansiShortNumber,
   formatRupiah,
@@ -21,8 +21,10 @@ import {
   formatTanggalSlash,
   hariIndonesia,
   parseIsoDateParts,
+  resolveFakturFormat,
   resolveNomorFaktur,
   splitKopDinasLines,
+  terbilang,
 } from '../utils/bosLogic';
 import { buildSpjPdf, type SpjDocType } from '../utils/pdfGenerator';
 import { GoogleDriveExportModal } from './GoogleDriveExportModal';
@@ -70,6 +72,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
   onSavePdfArchive,
 }) => {
   const [activeDocTab, setActiveDocTab] = useState<'kuitansi' | 'bast' | 'nota_pesanan' | 'faktur'>('kuitansi');
+  const [fakturFormatOverride, setFakturFormatOverride] = useState<FakturFormat | null>(null);
   const [qrUrl, setQrUrl] = useState<string>('');
   const [exporting, setExporting] = useState<string | null>(null);
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
@@ -79,10 +82,25 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     spjList.find((s) => s.id === selectedSpjId) || spjList[0] || null;
 
   useEffect(() => {
+    setFakturFormatOverride(null);
+  }, [selectedSpj?.id]);
+
+  const effectiveFakturFormat: FakturFormat = selectedSpj
+    ? fakturFormatOverride || resolveFakturFormat(selectedSpj)
+    : 'faktur_belanja';
+
+  useEffect(() => {
     if (!selectedSpj) return;
     const payload = JSON.stringify({
       app: 'SI-BOS',
-      doc: activeDocTab.toUpperCase(),
+      doc:
+        activeDocTab === 'faktur'
+          ? effectiveFakturFormat === 'honorarium'
+            ? 'DAFTAR_HONORARIUM'
+            : effectiveFakturFormat === 'sppd'
+              ? 'DAFTAR_SPPD'
+              : 'FAKTUR_BELANJA'
+          : activeDocTab.toUpperCase(),
       no:
         activeDocTab === 'kuitansi'
           ? selectedSpj.nomorKuitansi
@@ -98,14 +116,16 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     QRCode.toDataURL(payload, { width: 120, margin: 1 })
       .then(setQrUrl)
       .catch(() => setQrUrl(''));
-  }, [selectedSpj, activeDocTab]);
+  }, [selectedSpj, activeDocTab, effectiveFakturFormat]);
 
   const handleDownloadPdf = async (kind: SpjDocType) => {
     if (!selectedSpj) return;
     setExporting(kind);
     setExportSuccess(null);
     try {
-      const { doc, base64, fileName } = await buildSpjPdf(selectedSpj, kind);
+      const { doc, base64, fileName } = await buildSpjPdf(selectedSpj, kind, {
+        fakturFormat: effectiveFakturFormat,
+      });
       doc.save(fileName);
       if (kind === 'paket_lengkap') {
         await onSavePdfArchive(selectedSpj.id, base64, fileName);
@@ -224,7 +244,15 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                   { id: 'kuitansi', label: 'Kuitansi' },
                   { id: 'bast', label: 'Berita Acara (BAST)' },
                   { id: 'nota_pesanan', label: 'Nota Pesanan' },
-                  { id: 'faktur', label: 'Faktur Belanja' },
+                  {
+                    id: 'faktur',
+                    label:
+                      effectiveFakturFormat === 'honorarium'
+                        ? 'Daftar Honorarium'
+                        : effectiveFakturFormat === 'sppd'
+                          ? 'Daftar SPPD'
+                          : 'Faktur Belanja',
+                  },
                 ] as const
               ).map((tab) => (
                 <button
@@ -318,8 +346,8 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
 
         {/* Printable A4 Sheet Preview */}
         <article className="print-sheet rounded-xl border border-slate-200 bg-white p-8 shadow-sm sm:p-12">
-          {/* Kop Surat Resmi Sekolah (untuk Kuitansi, BAST & Nota Pesanan) */}
-          {activeDocTab !== 'faktur' &&
+          {/* Kop Surat Resmi Sekolah (untuk Kuitansi, BAST, Nota Pesanan, Honorarium & SPPD) */}
+          {(activeDocTab !== 'faktur' || effectiveFakturFormat !== 'faktur_belanja') &&
             (() => {
               const [kopLine1, kopLine2] = splitKopDinasLines(selectedSpj.sekolah);
               const s = selectedSpj.sekolah;
@@ -778,215 +806,594 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
 
           {activeDocTab === 'faktur' && (
             <div className="space-y-5 text-sm text-slate-900">
-              {/* Header Rekanan / Toko & Nomor Faktur */}
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-4">
-                <div>
-                  <p className="text-[10px] font-bold tracking-widest uppercase text-slate-500">
-                    Penyedia Barang / Jasa
-                  </p>
-                  <h3 className="mt-0.5 text-lg font-extrabold tracking-tight text-slate-950 uppercase">
-                    {selectedSpj.penerima}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {selectedSpj.alamatPenerima}
-                  </p>
-                  <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                    NPWP:{' '}
-                    {selectedSpj.npwpPenerima && selectedSpj.npwpPenerima !== '-'
-                      ? selectedSpj.npwpPenerima
-                      : 'Non-NPWP'}
-                  </p>
+              {/* Switcher Format Faktur (tidak tercetak saat print PDF) */}
+              <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                <span className="font-medium text-slate-600">Format Faktur / Daftar:</span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      { id: 'faktur_belanja', label: 'Faktur Belanja' },
+                      { id: 'honorarium', label: 'Daftar Honorarium' },
+                      { id: 'sppd', label: 'Daftar SPPD' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setFakturFormatOverride(opt.id)}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                        effectiveFakturFormat === opt.id
+                          ? 'bg-teal-700 text-white shadow-sm'
+                          : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
+              </div>
 
-                <div className="text-right">
-                  <h4 className="text-xl font-extrabold tracking-wider text-slate-950 uppercase">
-                    FAKTUR BELANJA
-                  </h4>
-                  <div className="mt-1.5 space-y-0.5 text-xs text-slate-700">
-                    <p>
-                      No. Faktur:{' '}
-                      <span className="font-mono font-semibold text-slate-950">
-                        {resolveNomorFaktur(selectedSpj)}
-                      </span>
-                    </p>
-                    <p>
-                      Tanggal:{' '}
-                      <strong>
-                        {formatTanggalIndonesia(
-                          selectedSpj.tanggalFaktur || selectedSpj.tanggalBast
+              {effectiveFakturFormat === 'honorarium' &&
+                (() => {
+                  const tanggalDoc =
+                    selectedSpj.tanggalLunasBayar ||
+                    selectedSpj.tanggalFaktur ||
+                    selectedSpj.tanggalKuitansi;
+                  const itemBrutoSum = selectedSpj.items.reduce(
+                    (sum, it) => sum + Math.round(it.jumlah || 0),
+                    0
+                  );
+                  const itemPph21Sum = selectedSpj.items.reduce(
+                    (sum, it) => sum + Math.max(0, Math.round(Number(it.pajakPph21) || 0)),
+                    0
+                  );
+                  const totalBruto = itemBrutoSum > 0 ? itemBrutoSum : selectedSpj.jumlahBruto;
+                  const totalPph21 = itemPph21Sum > 0 ? itemPph21Sum : selectedSpj.pph21;
+                  const totalNetto = Math.max(0, totalBruto - totalPph21);
+
+                  return (
+                    <div className="mt-5 space-y-5">
+                      <div className="text-center">
+                        <h3 className="text-lg font-bold tracking-wide text-slate-950 uppercase underline underline-offset-4">
+                          DAFTAR PENERIMAAN HONORARIUM
+                        </h3>
+                        <p className="mt-1 font-mono text-xs text-slate-600">
+                          Nomor: {resolveNomorFaktur(selectedSpj)} · No. Bukti BKU:{' '}
+                          {selectedSpj.noBuktiBku}
+                        </p>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-xs space-y-1">
+                        <div className="grid grid-cols-[140px_10px_1fr]">
+                          <span className="text-slate-600">Kegiatan / Uraian</span>
+                          <span>:</span>
+                          <span className="font-semibold text-slate-900">
+                            {selectedSpj.uraianKegiatan}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-[140px_10px_1fr]">
+                          <span className="text-slate-600">Kode Keg. / Rek.</span>
+                          <span>:</span>
+                          <span className="font-mono text-slate-800">
+                            {selectedSpj.kodeKegiatan} · {selectedSpj.kodeRekening} (TA{' '}
+                            {selectedSpj.sekolah.tahunAnggaran})
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-[140px_10px_1fr]">
+                          <span className="text-slate-600">Tanggal Pembayaran</span>
+                          <span>:</span>
+                          <span className="font-medium text-slate-900">
+                            {formatTanggalIndonesia(tanggalDoc)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse border border-slate-300 text-xs">
+                          <thead className="bg-slate-100 text-slate-900">
+                            <tr>
+                              <th className="border border-slate-300 px-2 py-2 text-center">No</th>
+                              <th className="border border-slate-300 px-2.5 py-2 text-left">
+                                Nama Penerima
+                              </th>
+                              <th className="border border-slate-300 px-2.5 py-2 text-left">
+                                Jabatan / Tugas
+                              </th>
+                              <th className="border border-slate-300 px-2 py-2 text-center">Vol</th>
+                              <th className="border border-slate-300 px-2.5 py-2 text-right">
+                                Besaran
+                              </th>
+                              <th className="border border-slate-300 px-2.5 py-2 text-right">
+                                Bruto
+                              </th>
+                              <th className="border border-slate-300 px-2.5 py-2 text-right">
+                                PPh 21
+                              </th>
+                              <th className="border border-slate-300 px-2.5 py-2 text-right">
+                                Diterima (Netto)
+                              </th>
+                              <th className="w-32 border border-slate-300 px-2.5 py-2 text-center">
+                                Tanda Tangan
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {selectedSpj.items.map((it, idx) => {
+                              const rowBruto = Math.max(0, Math.round(it.jumlah || 0));
+                              const rowPph21 = Math.max(0, Math.round(Number(it.pajakPph21) || 0));
+                              const rowNetto = Math.max(0, rowBruto - rowPph21);
+                              return (
+                                <tr key={idx}>
+                                  <td className="border border-slate-300 px-2 py-2.5 text-center tabular-nums">
+                                    {idx + 1}
+                                  </td>
+                                  <td className="border border-slate-300 px-2.5 py-2.5 font-medium text-slate-900">
+                                    {it.namaBarang || selectedSpj.penerima}
+                                  </td>
+                                  <td className="border border-slate-300 px-2.5 py-2.5 text-slate-700">
+                                    <p>{it.jabatanPeran?.trim() || '-'}</p>
+                                    {it.spesifikasi && it.spesifikasi !== '-' && (
+                                      <p className="text-[11px] text-slate-500">{it.spesifikasi}</p>
+                                    )}
+                                  </td>
+                                  <td className="border border-slate-300 px-2 py-2.5 text-center tabular-nums whitespace-nowrap">
+                                    {it.volume} {it.satuan}
+                                  </td>
+                                  <td className="border border-slate-300 px-2.5 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                    {formatRupiah(it.hargaSatuan)}
+                                  </td>
+                                  <td className="border border-slate-300 px-2.5 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                    {formatRupiah(rowBruto)}
+                                  </td>
+                                  <td className="border border-slate-300 px-2.5 py-2.5 text-right font-mono tabular-nums whitespace-nowrap text-amber-800">
+                                    {formatRupiah(rowPph21)}
+                                  </td>
+                                  <td className="border border-slate-300 px-2.5 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-slate-950">
+                                    {formatRupiah(rowNetto)}
+                                  </td>
+                                  <td className="border border-slate-300 px-2.5 py-2.5 align-bottom font-mono text-[11px] text-slate-600">
+                                    <div
+                                      className={`flex ${
+                                        idx % 2 === 0 ? 'justify-start' : 'justify-end'
+                                      }`}
+                                    >
+                                      <span>{idx + 1}. ............</span>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                          <tfoot>
+                            <tr className="bg-slate-50 font-bold text-slate-950">
+                              <td
+                                colSpan={5}
+                                className="border border-slate-300 px-3 py-2 text-right"
+                              >
+                                JUMLAH TOTAL
+                              </td>
+                              <td className="border border-slate-300 px-2.5 py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                                {formatRupiah(totalBruto)}
+                              </td>
+                              <td className="border border-slate-300 px-2.5 py-2 text-right font-mono tabular-nums whitespace-nowrap text-amber-800">
+                                {formatRupiah(totalPph21)}
+                              </td>
+                              <td className="border border-slate-300 px-2.5 py-2 text-right font-mono tabular-nums whitespace-nowrap text-teal-800">
+                                {formatRupiah(totalNetto)}
+                              </td>
+                              <td className="border border-slate-300 px-2 py-2" />
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+
+                      <div className="space-y-1 text-xs">
+                        <p className="italic text-slate-700">
+                          <strong>Terbilang:</strong> {terbilang(totalBruto)}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Total Diterima Bersih (Netto):{' '}
+                          <strong className="font-mono text-slate-800">
+                            {formatRupiah(totalNetto)}
+                          </strong>{' '}
+                          (Potongan PPh 21: {formatRupiah(totalPph21)})
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">
+                        {renderSignatureSlot(
+                          'Mengetahui / Setuju Bayar, Kepala Sekolah,',
+                          selectedSpj.sekolah.namaKepalaSekolah,
+                          selectedSpj.sekolah.nipKepalaSekolah,
+                          selectedSpj.signatures.kepalaSekolah
                         )}
-                      </strong>
-                    </p>
-                    <p>
-                      Ref. Nota Pesanan:{' '}
-                      <span className="font-mono">{selectedSpj.nomorNotaPesanan}</span>
-                    </p>
-                    <p>
-                      No. Bukti BKU:{' '}
-                      <span className="font-mono">{selectedSpj.noBuktiBku}</span>
-                    </p>
+                        {renderSignatureSlot(
+                          `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP,`,
+                          selectedSpj.sekolah.namaBendahara,
+                          selectedSpj.sekolah.nipBendahara,
+                          selectedSpj.signatures.bendahara
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+              {effectiveFakturFormat === 'sppd' &&
+                (() => {
+                  const tanggalDoc =
+                    selectedSpj.tanggalLunasBayar ||
+                    selectedSpj.tanggalFaktur ||
+                    selectedSpj.tanggalKuitansi;
+                  const itemSum = selectedSpj.items.reduce(
+                    (sum, it) => sum + Math.round(it.jumlah || 0),
+                    0
+                  );
+                  const totalSppd = itemSum > 0 ? itemSum : selectedSpj.jumlahBruto;
+
+                  return (
+                    <div className="mt-5 space-y-5">
+                      <div className="text-center">
+                        <h3 className="text-lg font-bold tracking-wide text-slate-950 uppercase underline underline-offset-4">
+                          DAFTAR PENERIMAAN BIAYA PERJALANAN DINAS (SPPD)
+                        </h3>
+                        <p className="mt-1 font-mono text-xs text-slate-600">
+                          Nomor: {resolveNomorFaktur(selectedSpj)} · No. Bukti BKU:{' '}
+                          {selectedSpj.noBuktiBku}
+                        </p>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-xs space-y-1">
+                        <div className="grid grid-cols-[140px_10px_1fr]">
+                          <span className="text-slate-600">Keperluan / Tugas</span>
+                          <span>:</span>
+                          <span className="font-semibold text-slate-900">
+                            {selectedSpj.uraianKegiatan}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-[140px_10px_1fr]">
+                          <span className="text-slate-600">Kode Keg. / Rek.</span>
+                          <span>:</span>
+                          <span className="font-mono text-slate-800">
+                            {selectedSpj.kodeKegiatan} · {selectedSpj.kodeRekening} (TA{' '}
+                            {selectedSpj.sekolah.tahunAnggaran})
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-[140px_10px_1fr]">
+                          <span className="text-slate-600">Tanggal Pembayaran</span>
+                          <span>:</span>
+                          <span className="font-medium text-slate-900">
+                            {formatTanggalIndonesia(tanggalDoc)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse border border-slate-300 text-xs">
+                          <thead className="bg-slate-100 text-slate-900">
+                            <tr>
+                              <th className="border border-slate-300 px-2 py-2 text-center">No</th>
+                              <th className="border border-slate-300 px-3 py-2 text-left">
+                                Nama Pelaksana / NIP
+                              </th>
+                              <th className="border border-slate-300 px-3 py-2 text-left">
+                                Tujuan &amp; Rincian Biaya
+                              </th>
+                              <th className="border border-slate-300 px-2.5 py-2 text-center">
+                                Lama / Vol
+                              </th>
+                              <th className="border border-slate-300 px-3 py-2 text-right">
+                                Tarif Satuan
+                              </th>
+                              <th className="border border-slate-300 px-3 py-2 text-right">
+                                Jumlah Diterima
+                              </th>
+                              <th className="w-32 border border-slate-300 px-2.5 py-2 text-center">
+                                Tanda Tangan
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {selectedSpj.items.map((it, idx) => (
+                              <tr key={idx}>
+                                <td className="border border-slate-300 px-2 py-2.5 text-center tabular-nums">
+                                  {idx + 1}
+                                </td>
+                                <td className="border border-slate-300 px-3 py-2.5">
+                                  <p className="font-medium text-slate-900">
+                                    {it.namaBarang || selectedSpj.penerima}
+                                  </p>
+                                  {it.nipGolongan && (
+                                    <p className="font-mono text-[11px] text-slate-500">
+                                      NIP/Gol: {it.nipGolongan}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="border border-slate-300 px-3 py-2.5 text-slate-700">
+                                  <p className="font-medium text-slate-800">
+                                    {it.tujuanTanggal?.trim() || selectedSpj.uraianKegiatan}
+                                  </p>
+                                  {it.spesifikasi && it.spesifikasi !== '-' && (
+                                    <p className="text-[11px] text-slate-500">{it.spesifikasi}</p>
+                                  )}
+                                </td>
+                                <td className="border border-slate-300 px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap">
+                                  {it.volume} {it.satuan}
+                                </td>
+                                <td className="border border-slate-300 px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                  {formatRupiah(it.hargaSatuan)}
+                                </td>
+                                <td className="border border-slate-300 px-3 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-slate-950">
+                                  {formatRupiah(it.jumlah)}
+                                </td>
+                                <td className="border border-slate-300 px-2.5 py-2.5 align-bottom font-mono text-[11px] text-slate-600">
+                                  <div
+                                    className={`flex ${
+                                      idx % 2 === 0 ? 'justify-start' : 'justify-end'
+                                    }`}
+                                  >
+                                    <span>{idx + 1}. ............</span>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot>
+                            <tr className="bg-slate-50 font-bold text-slate-950">
+                              <td
+                                colSpan={5}
+                                className="border border-slate-300 px-3 py-2 text-right"
+                              >
+                                TOTAL BIAYA PERJALANAN DINAS (SPPD)
+                              </td>
+                              <td className="border border-slate-300 px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap text-teal-800">
+                                {formatRupiah(totalSppd)}
+                              </td>
+                              <td className="border border-slate-300 px-2 py-2" />
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+
+                      <div className="space-y-1 text-xs">
+                        <p className="italic text-slate-700">
+                          <strong>Terbilang:</strong> {terbilang(totalSppd)}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Biaya perjalanan dinas telah dibayarkan sesuai bukti pengeluaran riil / surat tugas (bebas potongan pajak).
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">
+                        {renderSignatureSlot(
+                          'Mengetahui / KPA, Kepala Sekolah,',
+                          selectedSpj.sekolah.namaKepalaSekolah,
+                          selectedSpj.sekolah.nipKepalaSekolah,
+                          selectedSpj.signatures.kepalaSekolah
+                        )}
+                        {renderSignatureSlot(
+                          `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP,`,
+                          selectedSpj.sekolah.namaBendahara,
+                          selectedSpj.sekolah.nipBendahara,
+                          selectedSpj.signatures.bendahara
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+              {effectiveFakturFormat === 'faktur_belanja' && (
+                <>
+                  {/* Header Rekanan / Toko & Nomor Faktur */}
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-4">
+                    <div>
+                      <p className="text-[10px] font-bold tracking-widest uppercase text-slate-500">
+                        Penyedia Barang / Jasa
+                      </p>
+                      <h3 className="mt-0.5 text-lg font-extrabold tracking-tight text-slate-950 uppercase">
+                        {selectedSpj.penerima}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {selectedSpj.alamatPenerima}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                        NPWP:{' '}
+                        {selectedSpj.npwpPenerima && selectedSpj.npwpPenerima !== '-'
+                          ? selectedSpj.npwpPenerima
+                          : 'Non-NPWP'}
+                      </p>
+                    </div>
+
+                    <div className="text-right">
+                      <h4 className="text-xl font-extrabold tracking-wider text-slate-950 uppercase">
+                        FAKTUR BELANJA
+                      </h4>
+                      <div className="mt-1.5 space-y-0.5 text-xs text-slate-700">
+                        <p>
+                          No. Faktur:{' '}
+                          <span className="font-mono font-semibold text-slate-950">
+                            {resolveNomorFaktur(selectedSpj)}
+                          </span>
+                        </p>
+                        <p>
+                          Tanggal:{' '}
+                          <strong>
+                            {formatTanggalIndonesia(
+                              selectedSpj.tanggalFaktur || selectedSpj.tanggalBast
+                            )}
+                          </strong>
+                        </p>
+                        <p>
+                          Ref. Nota Pesanan:{' '}
+                          <span className="font-mono">{selectedSpj.nomorNotaPesanan}</span>
+                        </p>
+                        <p>
+                          No. Bukti BKU:{' '}
+                          <span className="font-mono">{selectedSpj.noBuktiBku}</span>
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              {/* Blok Kepada Yth. & Info Kegiatan */}
-              <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4 text-xs sm:grid-cols-2">
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                    Kepada Yth.
-                  </p>
-                  <p className="mt-0.5 font-bold text-slate-900">
-                    Bendahara BOSP {selectedSpj.sekolah.namaSekolah}
-                  </p>
-                  <p className="text-slate-600">
-                    {selectedSpj.sekolah.alamat}
-                    {selectedSpj.sekolah.kabupaten ? `, ${selectedSpj.sekolah.kabupaten}` : ''}
-                  </p>
-                  <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                    NPSN: {selectedSpj.sekolah.npsn} · TA {selectedSpj.sekolah.tahunAnggaran}
-                  </p>
-                </div>
-                <div className="sm:text-right">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                    Keperluan / Uraian Transaksi
-                  </p>
-                  <p className="mt-0.5 font-medium text-slate-900">
-                    {selectedSpj.uraianKegiatan}
-                  </p>
-                  <p className="mt-1 font-mono text-[11px] text-slate-500">
-                    Keg: {selectedSpj.kodeKegiatan} · Rek: {selectedSpj.kodeRekening}
-                  </p>
-                </div>
-              </div>
-
-              {/* Tabel Rincian Belanja Barang / Transaksi */}
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse border border-slate-300 text-xs">
-                  <thead className="bg-slate-100 text-slate-900">
-                    <tr>
-                      <th className="border border-slate-300 px-2.5 py-2 text-center">No</th>
-                      <th className="border border-slate-300 px-3 py-2 text-left">
-                        Uraian Barang / Jasa
-                      </th>
-                      <th className="border border-slate-300 px-3 py-2 text-left">
-                        Spesifikasi
-                      </th>
-                      <th className="border border-slate-300 px-2.5 py-2 text-center">Vol</th>
-                      <th className="border border-slate-300 px-3 py-2 text-right">
-                        Harga Satuan
-                      </th>
-                      <th className="border border-slate-300 px-3 py-2 text-right">Jumlah</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedSpj.items.map((it, idx) => (
-                      <tr key={idx}>
-                        <td className="border border-slate-300 px-2.5 py-2 text-center tabular-nums">
-                          {idx + 1}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 font-medium text-slate-900">
-                          {it.namaBarang}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 text-slate-600">
-                          {it.spesifikasi}
-                        </td>
-                        <td className="border border-slate-300 px-2.5 py-2 text-center tabular-nums whitespace-nowrap">
-                          {it.volume} {it.satuan}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                          {formatRupiah(it.hargaSatuan)}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                          {formatRupiah(it.jumlah)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Ringkasan Total, Pajak & Terbilang */}
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                <div className="max-w-md space-y-1 text-xs">
-                  <p className="italic text-slate-700">
-                    <strong>Terbilang:</strong> {selectedSpj.terbilang}
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    Barang/jasa sebagaimana tercantum pada faktur ini telah diserahkan sesuai pesanan.
-                  </p>
-                </div>
-
-                <div className="w-full max-w-xs space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-600">Subtotal / Nilai Bruto</span>
-                    <span className="font-mono font-semibold tabular-nums text-slate-900">
-                      {formatRupiah(selectedSpj.jumlahBruto)}
-                    </span>
+                  {/* Blok Kepada Yth. & Info Kegiatan */}
+                  <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4 text-xs sm:grid-cols-2">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                        Kepada Yth.
+                      </p>
+                      <p className="mt-0.5 font-bold text-slate-900">
+                        Bendahara BOSP {selectedSpj.sekolah.namaSekolah}
+                      </p>
+                      <p className="text-slate-600">
+                        {selectedSpj.sekolah.alamat}
+                        {selectedSpj.sekolah.kabupaten ? `, ${selectedSpj.sekolah.kabupaten}` : ''}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                        NPSN: {selectedSpj.sekolah.npsn} · TA {selectedSpj.sekolah.tahunAnggaran}
+                      </p>
+                    </div>
+                    <div className="sm:text-right">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                        Keperluan / Uraian Transaksi
+                      </p>
+                      <p className="mt-0.5 font-medium text-slate-900">
+                        {selectedSpj.uraianKegiatan}
+                      </p>
+                      <p className="mt-1 font-mono text-[11px] text-slate-500">
+                        Keg: {selectedSpj.kodeKegiatan} · Rek: {selectedSpj.kodeRekening}
+                      </p>
+                    </div>
                   </div>
-                  {selectedSpj.ppn > 0 && (
-                    <div className="flex items-center justify-between text-slate-600">
-                      <span>PPN (11%)</span>
-                      <span className="font-mono tabular-nums">
-                        {formatRupiah(selectedSpj.ppn)}
-                      </span>
+
+                  {/* Tabel Rincian Belanja Barang / Transaksi */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse border border-slate-300 text-xs">
+                      <thead className="bg-slate-100 text-slate-900">
+                        <tr>
+                          <th className="border border-slate-300 px-2.5 py-2 text-center">No</th>
+                          <th className="border border-slate-300 px-3 py-2 text-left">
+                            Uraian Barang / Jasa
+                          </th>
+                          <th className="border border-slate-300 px-3 py-2 text-left">
+                            Spesifikasi
+                          </th>
+                          <th className="border border-slate-300 px-2.5 py-2 text-center">Vol</th>
+                          <th className="border border-slate-300 px-3 py-2 text-right">
+                            Harga Satuan
+                          </th>
+                          <th className="border border-slate-300 px-3 py-2 text-right">Jumlah</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedSpj.items.map((it, idx) => (
+                          <tr key={idx}>
+                            <td className="border border-slate-300 px-2.5 py-2 text-center tabular-nums">
+                              {idx + 1}
+                            </td>
+                            <td className="border border-slate-300 px-3 py-2 font-medium text-slate-900">
+                              {it.namaBarang}
+                            </td>
+                            <td className="border border-slate-300 px-3 py-2 text-slate-600">
+                              {it.spesifikasi}
+                            </td>
+                            <td className="border border-slate-300 px-2.5 py-2 text-center tabular-nums whitespace-nowrap">
+                              {it.volume} {it.satuan}
+                            </td>
+                            <td className="border border-slate-300 px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                              {formatRupiah(it.hargaSatuan)}
+                            </td>
+                            <td className="border border-slate-300 px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                              {formatRupiah(it.jumlah)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Ringkasan Total, Pajak & Terbilang */}
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                    <div className="max-w-md space-y-1 text-xs">
+                      <p className="italic text-slate-700">
+                        <strong>Terbilang:</strong> {selectedSpj.terbilang}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Barang/jasa sebagaimana tercantum pada faktur ini telah diserahkan sesuai pesanan.
+                      </p>
                     </div>
-                  )}
-                  {selectedSpj.pph22 > 0 && (
-                    <div className="flex items-center justify-between text-slate-600">
-                      <span>PPh Pasal 22</span>
-                      <span className="font-mono tabular-nums">
-                        {formatRupiah(selectedSpj.pph22)}
-                      </span>
-                    </div>
-                  )}
-                  {selectedSpj.pph23 > 0 && (
-                    <div className="flex items-center justify-between text-slate-600">
-                      <span>PPh Pasal 23</span>
-                      <span className="font-mono tabular-nums">
-                        {formatRupiah(selectedSpj.pph23)}
-                      </span>
-                    </div>
-                  )}
-                  {selectedSpj.pph21 > 0 && (
-                    <div className="flex items-center justify-between text-slate-600">
-                      <span>PPh Pasal 21</span>
-                      <span className="font-mono tabular-nums">
-                        {formatRupiah(selectedSpj.pph21)}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between border-t border-slate-300 pt-1.5 font-bold text-slate-950">
-                    <span>
-                      {selectedSpj.jumlahNetto !== selectedSpj.jumlahBruto
-                        ? 'Total Dibayar (Netto)'
-                        : 'Total Tagihan Faktur'}
-                    </span>
-                    <span className="font-mono text-sm tabular-nums text-teal-800">
-                      {formatRupiah(
-                        selectedSpj.jumlahNetto !== selectedSpj.jumlahBruto
-                          ? selectedSpj.jumlahNetto
-                          : selectedSpj.jumlahBruto
+
+                    <div className="w-full max-w-xs space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-600">Subtotal / Nilai Bruto</span>
+                        <span className="font-mono font-semibold tabular-nums text-slate-900">
+                          {formatRupiah(selectedSpj.jumlahBruto)}
+                        </span>
+                      </div>
+                      {selectedSpj.ppn > 0 && (
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>PPN (11%)</span>
+                          <span className="font-mono tabular-nums">
+                            {formatRupiah(selectedSpj.ppn)}
+                          </span>
+                        </div>
                       )}
-                    </span>
+                      {selectedSpj.pph22 > 0 && (
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>PPh Pasal 22</span>
+                          <span className="font-mono tabular-nums">
+                            {formatRupiah(selectedSpj.pph22)}
+                          </span>
+                        </div>
+                      )}
+                      {selectedSpj.pph23 > 0 && (
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>PPh Pasal 23</span>
+                          <span className="font-mono tabular-nums">
+                            {formatRupiah(selectedSpj.pph23)}
+                          </span>
+                        </div>
+                      )}
+                      {selectedSpj.pph21 > 0 && (
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>PPh Pasal 21</span>
+                          <span className="font-mono tabular-nums">
+                            {formatRupiah(selectedSpj.pph21)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between border-t border-slate-300 pt-1.5 font-bold text-slate-950">
+                        <span>
+                          {selectedSpj.jumlahNetto !== selectedSpj.jumlahBruto
+                            ? 'Total Dibayar (Netto)'
+                            : 'Total Tagihan Faktur'}
+                        </span>
+                        <span className="font-mono text-sm tabular-nums text-teal-800">
+                          {formatRupiah(
+                            selectedSpj.jumlahNetto !== selectedSpj.jumlahBruto
+                              ? selectedSpj.jumlahNetto
+                              : selectedSpj.jumlahBruto
+                          )}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              {/* Blok Tanda Tangan Faktur */}
-              <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">
-                {renderSignatureSlot(
-                  'Penerima / Bendahara BOSP,',
-                  selectedSpj.sekolah.namaBendahara,
-                  selectedSpj.sekolah.nipBendahara,
-                  selectedSpj.signatures.bendahara
-                )}
-                {renderSignatureSlot(
-                  'Hormat Kami / Penyedia,',
-                  selectedSpj.penerima,
-                  '-',
-                  selectedSpj.signatures.penyedia
-                )}
-              </div>
+                  {/* Blok Tanda Tangan Faktur */}
+                  <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">
+                    {renderSignatureSlot(
+                      'Penerima / Bendahara BOSP,',
+                      selectedSpj.sekolah.namaBendahara,
+                      selectedSpj.sekolah.nipBendahara,
+                      selectedSpj.signatures.bendahara
+                    )}
+                    {renderSignatureSlot(
+                      'Hormat Kami / Penyedia,',
+                      selectedSpj.penerima,
+                      '-',
+                      selectedSpj.signatures.penyedia
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -1024,6 +1431,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
         spjList={spjList}
         activeSpj={selectedSpj}
         activeDocTab={activeDocTab}
+        activeFakturFormat={effectiveFakturFormat}
         defaultScope="single_bundle"
         onSavePdfArchive={onSavePdfArchive}
       />

@@ -653,3 +653,158 @@ test('localDatabase backup JSON export and restore validation round-trips cleanl
   assert.throws(() => parseDatabaseBackupJson('{invalid json'), /bukan format JSON yang valid/i);
   assert.throws(() => parseDatabaseBackupJson('{"foo":"bar"}'), /tidak sesuai/i);
 });
+
+test('Honorarium & SPPD fakturFormat auto-detection, tax computation, and state sync work accurately', async () => {
+  const { resolveFakturFormat, computeTransactionTaxes } = await import('./bosLogic');
+  const { createInitialAppState } = await import('../data/seedData');
+  const { applyUpdateTransactionToState } = await import('./localBosStore');
+
+  assert.equal(
+    resolveFakturFormat({ fakturFormat: undefined, uraian: 'Honorarium Guru Honorer Maret' }),
+    'honorarium'
+  );
+  assert.equal(
+    resolveFakturFormat({ fakturFormat: undefined, uraian: 'Biaya Perjalanan Dinas (SPPD) Rakor' }),
+    'sppd'
+  );
+  assert.equal(
+    resolveFakturFormat({ fakturFormat: 'faktur_belanja', uraian: 'Honorarium Guru Honorer' }),
+    'faktur_belanja'
+  );
+
+  const honorTaxes = computeTransactionTaxes(
+    1500000,
+    'jasa',
+    true,
+    'honorarium',
+    [
+      {
+        namaBarang: 'Andi Rahmawati, S.Pd.',
+        spesifikasi: 'Maret 2026',
+        jabatanPeran: 'Guru Honorer',
+        volume: 1,
+        satuan: 'Bulan',
+        hargaSatuan: 1000000,
+        jumlah: 1000000,
+        pajakPph21: 50000,
+      },
+      {
+        namaBarang: 'Budi Pratama',
+        spesifikasi: 'Maret 2026',
+        jabatanPeran: 'Tenaga Administrasi',
+        volume: 1,
+        satuan: 'Bulan',
+        hargaSatuan: 500000,
+        jumlah: 500000,
+        pajakPph21: 25000,
+      },
+    ]
+  );
+  assert.equal(honorTaxes.ppn, 0);
+  assert.equal(honorTaxes.pph21, 75000);
+  assert.equal(honorTaxes.pph22, 0);
+  assert.equal(honorTaxes.pph23, 0);
+  assert.equal(honorTaxes.netto, 1425000);
+
+  const sppdTaxes = computeTransactionTaxes(900000, 'jasa', false, 'sppd', [
+    {
+      namaBarang: 'Yanto Priyatmo, S.Pd.',
+      spesifikasi: 'Transport + Uang Harian',
+      nipGolongan: '198008302005021004 / III.c',
+      tujuanTanggal: 'Dinas Pendidikan Kab. Luwu Utara (12-13 Mar 2026)',
+      volume: 2,
+      satuan: 'Hari',
+      hargaSatuan: 450000,
+      jumlah: 900000,
+    },
+  ]);
+  assert.equal(sppdTaxes.ppn, 0);
+  assert.equal(sppdTaxes.pph21, 0);
+  assert.equal(sppdTaxes.pph22, 0);
+  assert.equal(sppdTaxes.pph23, 0);
+  assert.equal(sppdTaxes.netto, 900000);
+
+  const initial = createInitialAppState();
+  const targetTx = initial.transactions[0];
+  const updated = applyUpdateTransactionToState(initial, targetTx.id, {
+    fakturFormat: 'honorarium',
+    jenisBelanja: 'jasa',
+    uraian: 'Pembayaran Honorarium Narasumber',
+    items: [
+      {
+        namaBarang: 'Dr. Suryadi, M.Pd.',
+        spesifikasi: 'Workshop Kurikulum',
+        jabatanPeran: 'Narasumber',
+        volume: 2,
+        satuan: 'Jam',
+        hargaSatuan: 400000,
+        jumlah: 800000,
+        pajakPph21: 40000,
+      },
+    ],
+  });
+
+  assert.equal(updated.transaction?.fakturFormat, 'honorarium');
+  assert.equal(updated.transaction?.pph21, 40000);
+  assert.equal(updated.transaction?.jumlahNetto, 760000);
+  assert.equal(updated.transaction?.items[0].jabatanPeran, 'Narasumber');
+  assert.equal(updated.spjPackage?.fakturFormat, 'honorarium');
+  assert.equal(updated.spjPackage?.pph21, 40000);
+  assert.equal(updated.spjPackage?.items[0].jabatanPeran, 'Narasumber');
+  assert.equal(updated.spjPackage?.items[0].pajakPph21, 40000);
+});
+
+test('buildSpjPdf builds Honorarium and SPPD PDF documents cleanly with 2.54 cm margins', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { buildSpjPdf, PDF_MARGIN_MM } = await import('./pdfGenerator');
+
+  assert.equal(PDF_MARGIN_MM, 25.4);
+  const initial = createInitialAppState();
+  const baseSpj = initial.spjPackages[0];
+
+  const honorRes = await buildSpjPdf(
+    {
+      ...baseSpj,
+      fakturFormat: 'honorarium',
+      items: [
+        {
+          namaBarang: 'Andi Rahmawati, S.Pd.',
+          spesifikasi: 'Maret 2026',
+          jabatanPeran: 'Guru Honorer',
+          volume: 1,
+          satuan: 'Bulan',
+          hargaSatuan: 1000000,
+          jumlah: 1000000,
+          pajakPph21: 50000,
+        },
+      ],
+    },
+    'faktur',
+    { fakturFormat: 'honorarium' }
+  );
+  assert.ok(honorRes.fileName.startsWith('DAFTAR-HONORARIUM-'));
+  assert.ok(honorRes.base64.length > 500);
+
+  const sppdRes = await buildSpjPdf(
+    {
+      ...baseSpj,
+      fakturFormat: 'sppd',
+      items: [
+        {
+          namaBarang: 'Yanto Priyatmo, S.Pd.',
+          spesifikasi: 'Transport + Uang Saku',
+          nipGolongan: '198008302005021004 / III.c',
+          tujuanTanggal: 'Masamba (15 Mar 2026)',
+          volume: 1,
+          satuan: 'Hari',
+          hargaSatuan: 350000,
+          jumlah: 350000,
+        },
+      ],
+    },
+    'faktur',
+    { fakturFormat: 'sppd' }
+  );
+  assert.ok(sppdRes.fileName.startsWith('DAFTAR-SPPD-'));
+  assert.ok(sppdRes.base64.length > 500);
+});

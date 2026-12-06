@@ -44,6 +44,7 @@ import type { TransactionUpdateInput } from './utils/bosLogic';
 import type {
   BkuTransaction,
   BosAppState,
+  FakturFormat,
   JenisBelanja,
   RapbsItem,
   SchoolProfile,
@@ -261,6 +262,7 @@ export default function App() {
     npwpPenerima: string;
     jumlahBruto: number;
     jenisBelanja: JenisBelanja;
+    fakturFormat?: FakturFormat;
     items?: SpjLineItem[];
     autoCreateSpj: boolean;
     nomorNotaPesanan?: string;

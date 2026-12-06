@@ -9,7 +9,7 @@ import {
   LogOut,
   X,
 } from 'lucide-react';
-import type { SpjDocumentPackage } from '../types/bos';
+import type { FakturFormat, SpjDocumentPackage } from '../types/bos';
 import {
   clearCachedDriveAccessToken,
   getCachedDriveAccessToken,
@@ -46,6 +46,7 @@ interface GoogleDriveExportModalProps {
   spjList: SpjDocumentPackage[];
   activeSpj?: SpjDocumentPackage | null;
   activeDocTab?: 'kuitansi' | 'bast' | 'nota_pesanan' | 'faktur';
+  activeFakturFormat?: FakturFormat;
   defaultScope?: DriveExportScope;
   onSavePdfArchive?: (
     spjId: string,
@@ -58,7 +59,7 @@ const DOC_TAB_LABELS: Record<'kuitansi' | 'bast' | 'nota_pesanan' | 'faktur', st
   kuitansi: 'Kuitansi',
   bast: 'Berita Acara (BAST)',
   nota_pesanan: 'Nota Pesanan',
-  faktur: 'Faktur Belanja',
+  faktur: 'Faktur / Daftar Penerimaan',
 };
 
 export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
@@ -67,6 +68,7 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
   spjList,
   activeSpj = null,
   activeDocTab = 'kuitansi',
+  activeFakturFormat,
   defaultScope = 'single_bundle',
   onSavePdfArchive,
 }) => {
@@ -136,15 +138,23 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
     setNeedsAuth(!token);
   }, [open, activeSpj, defaultScope, defaultTahun]);
 
+  const activeFakturLabel =
+    activeFakturFormat === 'honorarium'
+      ? 'Daftar Honorarium'
+      : activeFakturFormat === 'sppd'
+        ? 'Daftar SPPD'
+        : DOC_TAB_LABELS[activeDocTab];
+
   const targetSummary = useMemo(() => {
     if (exportScope === 'active_doc' && activeSpj) {
-      return `1 dokumen PDF (${DOC_TAB_LABELS[activeDocTab]} · ${activeSpj.noBuktiBku})`;
+      const label = activeDocTab === 'faktur' ? activeFakturLabel : DOC_TAB_LABELS[activeDocTab];
+      return `1 dokumen PDF (${label} · ${activeSpj.noBuktiBku})`;
     }
     if (exportScope === 'single_bundle' && activeSpj) {
-      return `1 Paket PDF 4-in-1 (${activeSpj.noBuktiBku} · Nota, Faktur, BAST, Kuitansi)`;
+      return `1 Paket PDF 4-in-1 (${activeSpj.noBuktiBku} · Nota, Faktur/Daftar, BAST, Kuitansi)`;
     }
     return `${spjList.length} Paket PDF 4-in-1 (seluruh transaksi ber-SPJ)`;
-  }, [exportScope, activeSpj, activeDocTab, spjList.length]);
+  }, [exportScope, activeSpj, activeDocTab, activeFakturLabel, spjList.length]);
 
   if (!open) return null;
 
@@ -244,9 +254,12 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
         setProgressText(
           `Menyusun PDF ${i + 1} dari ${jobs.length} (${job.spj.noBuktiBku})...`
         );
+        const formatForJob =
+          activeSpj && job.spj.id === activeSpj.id ? activeFakturFormat : undefined;
         const { blob, base64, fileName } = await buildSpjPdfForDrive(
           job.spj,
-          job.kind
+          job.kind,
+          formatForJob
         );
         const existingFile = await findExistingFileInFolder(
           token,
@@ -475,7 +488,7 @@ export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({
                       />
                       <div className="text-xs">
                         <p className="font-semibold text-slate-900">
-                          Hanya Dokumen yang Sedang Dibuka ({DOC_TAB_LABELS[activeDocTab]})
+                          Hanya Dokumen yang Sedang Dibuka ({activeDocTab === 'faktur' ? activeFakturLabel : DOC_TAB_LABELS[activeDocTab]})
                         </p>
                         <p className="text-slate-500">
                           Bukti {activeSpj.noBuktiBku} · {activeSpj.penerima}

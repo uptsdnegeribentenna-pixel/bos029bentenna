@@ -24,8 +24,10 @@ import type {
 import {
   applyTransactionUpdate,
   calculateBosTaxes,
+  computeTransactionTaxes,
   createSpjPackageFromTransaction,
   normalizeSpjLineItems,
+  resolveFakturFormat,
   type TransactionUpdateInput,
 } from './src/utils/bosLogic';
 import {
@@ -214,7 +216,29 @@ async function startServer() {
 
     const bruto = Math.round(Number(body.jumlahBruto));
     const jenisBelanja = body.jenisBelanja || 'barang';
-    const tax = calculateBosTaxes(bruto, jenisBelanja, Boolean(body.npwpPenerima && body.npwpPenerima !== '-'), true);
+    const normalizedItems =
+      body.items && body.items.length > 0
+        ? normalizeSpjLineItems(body.items, body.uraian)
+        : [
+            {
+              namaBarang: body.uraian,
+              spesifikasi: 'Sesuai nota transaksi BKU',
+              volume: 1,
+              satuan: 'Paket',
+              hargaSatuan: bruto,
+              jumlah: bruto,
+            },
+          ];
+    const fakturFormat =
+      body.fakturFormat ||
+      resolveFakturFormat({ fakturFormat: undefined, uraian: body.uraian });
+    const tax = computeTransactionTaxes(
+      bruto,
+      jenisBelanja,
+      Boolean(body.npwpPenerima && body.npwpPenerima !== '-'),
+      fakturFormat,
+      normalizedItems
+    );
 
     const id = `tx-${Date.now()}`;
     const seq = state.transactions.length + 1;
@@ -235,19 +259,8 @@ async function startServer() {
       pph23: body.pph23 ?? tax.pph23,
       jumlahNetto: body.jumlahNetto ?? tax.netto,
       jenisBelanja,
-      items:
-        body.items && body.items.length > 0
-          ? normalizeSpjLineItems(body.items, body.uraian)
-          : [
-              {
-                namaBarang: body.uraian,
-                spesifikasi: 'Sesuai nota transaksi BKU',
-                volume: 1,
-                satuan: 'Paket',
-                hargaSatuan: bruto,
-                jumlah: bruto,
-              },
-            ],
+      fakturFormat,
+      items: normalizedItems,
       source: body.source || 'manual',
       nomorNotaPesanan: body.nomorNotaPesanan?.trim() || undefined,
       tanggalNotaPesanan: body.tanggalNotaPesanan?.trim() || undefined,
