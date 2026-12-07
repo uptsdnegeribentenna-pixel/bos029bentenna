@@ -1364,21 +1364,25 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                     </div>
                   </div>
 
-                  {/* Blok Tanda Tangan Faktur (hanya pada tab Faktur terpisah; pada Kuitansi+Faktur tanda tangan sudah di Kuitansi atas) */}
-                  {!isCombined && (
-                    <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">
-                      {renderSignatureSlot(
-                        'Penerima / Bendahara BOSP,',
-                        selectedSpj.sekolah.namaBendahara,
-                        selectedSpj.sekolah.nipBendahara
-                      )}
-                      {renderSignatureSlot(
-                        'Hormat Kami / Penyedia,',
-                        selectedSpj.penerima,
-                        '-'
-                      )}
-                    </div>
-                  )}
+                  {/* Blok Tanda Tangan Faktur */}
+                  <div
+                    className={`grid grid-cols-1 sm:grid-cols-2 print:break-inside-avoid ${
+                      isCombined ? 'gap-4 pt-2' : 'gap-6 pt-4'
+                    }`}
+                  >
+                    {renderSignatureSlot(
+                      'Penerima / Bendahara BOSP,',
+                      selectedSpj.sekolah.namaBendahara,
+                      selectedSpj.sekolah.nipBendahara,
+                      isCombined
+                    )}
+                    {renderSignatureSlot(
+                      'Hormat Kami / Penyedia,',
+                      selectedSpj.penerima,
+                      '-',
+                      isCombined
+                    )}
+                  </div>
                 </>
               )}
             </div>

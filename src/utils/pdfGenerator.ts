@@ -665,10 +665,23 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.3);
 
-  const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth / 2 - 6) as string[];
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  const kepadaNameLines = doc.splitTextToSize(
+    `Bendahara BOSP ${spj.sekolah.namaSekolah}`,
+    contentWidth / 2 - 6
+  ) as string[];
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.6);
   const schoolAddr = [spj.sekolah.alamat, spj.sekolah.kabupaten].filter(Boolean).join(', ');
   const schoolAddrLines = doc.splitTextToSize(schoolAddr, contentWidth / 2 - 6) as string[];
-  const infoBoxH = Math.max(22, 12 + Math.max(uraianLines.length, schoolAddrLines.length) * 4);
+  doc.setFontSize(7.8);
+  const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth / 2 - 6) as string[];
+
+  const addrStartOffset = 9 + kepadaNameLines.length * 3.8;
+  const leftBlockH = addrStartOffset + schoolAddrLines.length * 3.5 + 6.5;
+  const rightBlockH = 9 + uraianLines.length * 3.7 + 6.5;
+  const infoBoxH = Math.max(22, leftBlockH, rightBlockH);
   doc.rect(leftX, y, contentWidth, infoBoxH, 'FD');
 
   doc.setFont('helvetica', 'bold');
@@ -680,15 +693,13 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.2);
   doc.setTextColor(15, 23, 42);
-  doc.text(`Bendahara BOSP ${spj.sekolah.namaSekolah}`, leftX + 3, y + 9, {
-    maxWidth: contentWidth / 2 - 6,
-  });
+  doc.text(kepadaNameLines, leftX + 3, y + 9);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.6);
   doc.setTextColor(71, 85, 105);
-  doc.text(schoolAddrLines, leftX + 3, y + 13);
-  doc.text(`NPSN: ${spj.sekolah.npsn}  |  TA ${spj.sekolah.tahunAnggaran}`, leftX + 3, y + infoBoxH - 3);
+  doc.text(schoolAddrLines, leftX + 3, y + addrStartOffset);
+  doc.text(`NPSN: ${spj.sekolah.npsn}  |  TA ${spj.sekolah.tahunAnggaran}`, leftX + 3, y + infoBoxH - 2.6);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.8);
@@ -699,7 +710,7 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text(
     `Keg: ${spj.kodeKegiatan}  |  Rek: ${spj.kodeRekening}`,
     leftX + contentWidth / 2 + 2,
-    y + infoBoxH - 3
+    y + infoBoxH - 2.6
   );
 
   y += infoBoxH + 6;
@@ -1415,7 +1426,7 @@ async function renderKuitansiFakturSinglePage(
   });
 
   // Tanda tangan Kuitansi (3 kolom)
-  y += boxH + 7;
+  y += boxH + 5.5;
   const col1X = leftX;
   const col2X = leftX + 54;
   const col3X = leftX + 109;
@@ -1427,19 +1438,19 @@ async function renderKuitansiFakturSinglePage(
   doc.setFontSize(7.6);
   doc.text(`${kotaTtd}, ${formatTanggalSlash(spj.tanggalKuitansi)}`, col3X, y);
 
-  y += 4.5;
+  y += 4.2;
   doc.text('Setuju bayar', col1X, y);
-  doc.text(/UPT/i.test(s.namaSekolah) ? 'Kepala UPT,' : 'Kepala Sekolah,', col1X, y + 3.6);
+  doc.text(/UPT/i.test(s.namaSekolah) ? 'Kepala UPT,' : 'Kepala Sekolah,', col1X, y + 3.5);
 
   doc.text(
     `Lunas Bayar : ${formatTanggalSlash(spj.tanggalLunasBayar || spj.tanggalKuitansi)}`,
     col2X,
     y
   );
-  doc.text('Bendahara BOSP,', col2X, y + 3.6);
-  doc.text('Yang Menerima,', col3X, y + 3.6);
+  doc.text('Bendahara BOSP,', col2X, y + 3.5);
+  doc.text('Yang Menerima,', col3X, y + 3.5);
 
-  const kuitansiNameY = y + 17;
+  const kuitansiNameY = y + 15.5;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.7);
   doc.text(s.namaKepalaSekolah, col1X, kuitansiNameY, { maxWidth: 48 });
@@ -1470,12 +1481,12 @@ async function renderKuitansiFakturSinglePage(
   // =========================================================
   // GARIS PEMISAH ANTARA KUITANSI (ATAS) & FAKTUR (BAWAH)
   // =========================================================
-  const dividerY = kuitansiNameY + 8.5;
+  const dividerY = kuitansiNameY + 7.2;
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.35);
   doc.line(leftX, dividerY, rightX, dividerY);
 
-  y = dividerY + 5.5;
+  y = dividerY + 4.5;
 
   // =========================================================
   // BAGIAN BAWAH: FAKTUR (di lembar yang sama)
@@ -1862,11 +1873,24 @@ async function renderKuitansiFakturSinglePage(
   doc.setLineWidth(0.7);
   doc.line(leftX, y, rightX, y);
 
-  y += 3.5;
-  const uraianFakturLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth / 2 - 5) as string[];
+  y += 3.2;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.4);
+  const kepadaNameLines = doc.splitTextToSize(
+    `Bendahara BOSP ${s.namaSekolah}`,
+    contentWidth / 2 - 5
+  ) as string[];
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.8);
   const schoolAddr = [s.alamat, s.kabupaten].filter(Boolean).join(', ');
   const schoolAddrLines = doc.splitTextToSize(schoolAddr, contentWidth / 2 - 5) as string[];
-  const infoBoxH = Math.max(16, 9.5 + Math.max(uraianFakturLines.length, schoolAddrLines.length) * 3.3);
+  doc.setFontSize(7.1);
+  const uraianFakturLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth / 2 - 5) as string[];
+
+  const addrStartOffset = 7.4 + kepadaNameLines.length * 3.4;
+  const leftBlockH = addrStartOffset + schoolAddrLines.length * 3.1 + 5.2;
+  const rightBlockH = 7.4 + uraianFakturLines.length * 3.3 + 5.2;
+  const infoBoxH = Math.max(18, leftBlockH, rightBlockH);
 
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
@@ -1882,14 +1906,12 @@ async function renderKuitansiFakturSinglePage(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.4);
   doc.setTextColor(15, 23, 42);
-  doc.text(`Bendahara BOSP ${s.namaSekolah}`, leftX + 2.5, y + 7.4, {
-    maxWidth: contentWidth / 2 - 5,
-  });
+  doc.text(kepadaNameLines, leftX + 2.5, y + 7.4);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(6.8);
   doc.setTextColor(71, 85, 105);
-  doc.text(schoolAddrLines, leftX + 2.5, y + 10.8);
+  doc.text(schoolAddrLines, leftX + 2.5, y + addrStartOffset);
   doc.text(`NPSN: ${s.npsn}  |  TA ${s.tahunAnggaran}`, leftX + 2.5, y + infoBoxH - 2.2);
 
   doc.setFontSize(7.1);
@@ -1903,7 +1925,7 @@ async function renderKuitansiFakturSinglePage(
     y + infoBoxH - 2.2
   );
 
-  y += infoBoxH + 4;
+  y += infoBoxH + 3.5;
 
   // Tabel Item Faktur + Baris TOTAL NILAI TRANSAKSI
   const fCols = [
@@ -2063,6 +2085,31 @@ async function renderKuitansiFakturSinglePage(
   doc.text(formatRupiah(hasNettoDiff ? spj.jumlahNetto : spj.jumlahBruto), rightX - 2.8, sy, {
     align: 'right',
   });
+
+  y += Math.max(summaryH, 14) + 5;
+  if (y + 20 > maxBottomY) {
+    doc.addPage('a4', 'portrait');
+    y = PDF_MARGIN_MM + 4;
+  }
+
+  drawSignatureBlockCompact(
+    doc,
+    leftX,
+    y,
+    68,
+    'Penerima / Bendahara BOSP,',
+    s.namaBendahara,
+    s.nipBendahara
+  );
+  drawSignatureBlockCompact(
+    doc,
+    rightX - 68,
+    y,
+    68,
+    'Hormat Kami / Penyedia,',
+    spj.penerima,
+    '-'
+  );
 }
 
 async function renderFakturPage(
