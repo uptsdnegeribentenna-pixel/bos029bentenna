@@ -137,14 +137,14 @@ function drawItemsTable(
   const isNotaPesanan = variant === 'nota_pesanan';
   const cols = isNotaPesanan
     ? [
-        { label: 'No', x: leftX, w: 9, align: 'center' as const },
+        { label: 'No', x: leftX, w: 10, align: 'center' as const },
         {
           label: 'Nama Barang/Jasa',
-          x: leftX + 9,
-          w: contentWidth - 9 - 50 - 30,
+          x: leftX + 10,
+          w: contentWidth - 10 - 48 - 30,
           align: 'left' as const,
         },
-        { label: 'Spesifikasi', x: leftX + contentWidth - 80, w: 50, align: 'left' as const },
+        { label: 'Spesifikasi', x: leftX + contentWidth - 78, w: 48, align: 'left' as const },
         { label: 'Jumlah', x: leftX + contentWidth - 30, w: 30, align: 'center' as const },
       ]
     : [
@@ -152,68 +152,69 @@ function drawItemsTable(
         {
           label: 'Uraian Barang / Jasa',
           x: leftX + 9,
-          w: contentWidth - 9 - 32 - 19 - 25 - 25,
+          w: contentWidth - 9 - 28 - 20 - 28 - 28,
           align: 'left' as const,
         },
         {
           label: 'Spesifikasi',
-          x: leftX + contentWidth - 101,
-          w: 32,
+          x: leftX + contentWidth - 104,
+          w: 28,
           align: 'left' as const,
         },
-        { label: 'Vol', x: leftX + contentWidth - 69, w: 19, align: 'center' as const },
+        { label: 'Vol', x: leftX + contentWidth - 76, w: 20, align: 'center' as const },
         {
           label: 'Harga Satuan',
-          x: leftX + contentWidth - 50,
-          w: 25,
+          x: leftX + contentWidth - 56,
+          w: 28,
           align: 'right' as const,
         },
-        { label: 'Jumlah', x: leftX + contentWidth - 25, w: 25, align: 'right' as const },
+        { label: 'Jumlah', x: leftX + contentWidth - 28, w: 28, align: 'right' as const },
       ];
 
   const drawTableHeader = (headerY: number) => {
+    const headerH = 10.5;
     doc.setFillColor(242, 242, 242);
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.3);
-    doc.rect(leftX, headerY, contentWidth, 9.5, 'FD');
+    doc.rect(leftX, headerY, contentWidth, headerH, 'FD');
 
     let hcx = leftX;
     for (let i = 0; i < cols.length - 1; i++) {
       hcx += cols[i].w;
-      doc.line(hcx, headerY, hcx, headerY + 9.5);
+      doc.line(hcx, headerY, hcx, headerY + headerH);
     }
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.8);
+    doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
     for (const c of cols) {
       const tx =
         c.align === 'center'
           ? c.x + c.w / 2
           : c.align === 'right'
-            ? c.x + c.w - 2
+            ? c.x + c.w - 1.5
             : c.x + 2;
-      doc.text(c.label, tx, headerY + 6.2, { align: c.align });
+      doc.text(c.label, tx, headerY + 6.9, { align: c.align, maxWidth: c.w - 2.5 });
     }
-    return headerY + 9.5;
+    return headerY + headerH;
   };
 
   let y = drawTableHeader(startY);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.8);
+  doc.setFontSize(11);
 
   spj.items.forEach((item, index) => {
     const nameLines = doc.splitTextToSize(item.namaBarang, cols[1].w - 4) as string[];
     const specLines = doc.splitTextToSize(item.spesifikasi || '-', cols[2].w - 4) as string[];
     const qtyLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 2) as string[];
     const rowLines = Math.max(nameLines.length, specLines.length, qtyLines.length, 1);
-    const rowHeight = Math.max(9.2, rowLines * 4.3 + 3.4);
+    const rowHeight = Math.max(10.5, rowLines * 4.9 + 4.2);
 
     if (y + rowHeight > maxContentBottomY) {
       doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
       y = drawTableHeader(PDF_MARGIN_MM);
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.8);
+      doc.setFontSize(11);
     }
 
     doc.setDrawColor(0, 0, 0);
@@ -227,15 +228,19 @@ function drawItemsTable(
     }
 
     doc.setTextColor(0, 0, 0);
-    doc.text(String(index + 1), cols[0].x + cols[0].w / 2, y + 5.6, { align: 'center' });
-    doc.text(nameLines, cols[1].x + 2, y + 5.4);
-    doc.text(specLines, cols[2].x + 2, y + 5.4);
-    doc.text(qtyLines, cols[3].x + cols[3].w / 2, y + 5.4, { align: 'center' });
+    doc.text(String(index + 1), cols[0].x + cols[0].w / 2, y + 6.5, { align: 'center' });
+    doc.text(nameLines, cols[1].x + 2, y + 6.2);
+    doc.text(specLines, cols[2].x + 2, y + 6.2);
+    doc.text(qtyLines, cols[3].x + cols[3].w / 2, y + 6.2, { align: 'center' });
     if (!isNotaPesanan) {
-      doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 2, y + 5.6, {
+      doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 6.5, {
         align: 'right',
+        maxWidth: cols[4].w - 2.5,
       });
-      doc.text(formatRupiah(item.jumlah), cols[5].x + cols[5].w - 2, y + 5.6, { align: 'right' });
+      doc.text(formatRupiah(item.jumlah), cols[5].x + cols[5].w - 1.5, y + 6.5, {
+        align: 'right',
+        maxWidth: cols[5].w - 2.5,
+      });
     }
 
     y += rowHeight;
@@ -245,7 +250,7 @@ function drawItemsTable(
     return y + 7.5;
   }
 
-  if (y + 9.2 > maxContentBottomY) {
+  if (y + 10.5 > maxContentBottomY) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM;
   }
@@ -254,15 +259,18 @@ function drawItemsTable(
   doc.setFillColor(245, 245, 245);
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
-  doc.rect(leftX, y, contentWidth, 9.2, 'FD');
-  doc.line(cols[5].x, y, cols[5].x, y + 9.2);
+  doc.rect(leftX, y, contentWidth, 10.5, 'FD');
+  doc.line(cols[5].x, y, cols[5].x, y + 10.5);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.8);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text('TOTAL NILAI TRANSAKSI', cols[4].x + cols[4].w - 2, y + 6.0, { align: 'right' });
-  doc.text(formatRupiah(spj.jumlahBruto), cols[5].x + cols[5].w - 2, y + 6.0, { align: 'right' });
+  doc.text('TOTAL NILAI TRANSAKSI', cols[4].x + cols[4].w - 1.5, y + 6.9, { align: 'right' });
+  doc.text(formatRupiah(spj.jumlahBruto), cols[5].x + cols[5].w - 1.5, y + 6.9, {
+    align: 'right',
+    maxWidth: cols[5].w - 2.5,
+  });
 
-  return y + 12;
+  return y + 12.5;
 }
 
 function drawSignatureBlock(
@@ -275,23 +283,27 @@ function drawSignatureBlock(
   nip: string
 ) {
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(title, x + width / 2, y, { align: 'center' });
+  const titleLines = doc.splitTextToSize(title, width + 4) as string[];
+  doc.text(titleLines, x + width / 2, y, { align: 'center' });
+  const extraTitleH = Math.max(0, titleLines.length - 1) * 4.5;
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(name, x + width / 2, y + 26.5, { align: 'center', maxWidth: width - 2 });
+  const nameY = y + 26.5 + extraTitleH;
+  doc.text(name, x + width / 2, nameY, { align: 'center', maxWidth: width });
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
-  doc.line(x + 4, y + 27.6, x + width - 4, y + 27.6);
+  doc.line(x + 3, nameY + 1.2, x + width - 3, nameY + 1.2);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia', x + width / 2, y + 32.0, {
+  doc.text(nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia', x + width / 2, nameY + 5.8, {
     align: 'center',
+    maxWidth: width + 4,
   });
 }
 
@@ -308,46 +320,46 @@ async function renderNotaPesananPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setTextColor(0, 0, 0);
   doc.text('NOTA PESANAN BARANG / JASA', pageWidth / 2, y, { align: 'center' });
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.text(`Nomor: ${spj.nomorNotaPesanan}`, pageWidth / 2, y + 5.2, { align: 'center' });
+  doc.setFontSize(11);
+  doc.text(`Nomor: ${spj.nomorNotaPesanan}`, pageWidth / 2, y + 5.6, { align: 'center' });
 
-  y += 13;
-  doc.setFontSize(9.3);
+  y += 13.5;
+  doc.setFontSize(11);
   doc.text(`Tanggal Pesanan : ${formatTanggalIndonesia(spj.tanggalNotaPesanan)}`, leftX, y);
   doc.text(`Batas Pengiriman : ${formatTanggalIndonesia(spj.batasPengiriman)}`, rightX, y, {
     align: 'right',
   });
-  y += 6.2;
+  y += 6.8;
   doc.text('Kepada Yth.', leftX, y);
-  y += 4.8;
+  y += 5.2;
   doc.setFont('helvetica', 'bold');
-  doc.text(spj.penerima, leftX, y, { maxWidth: contentWidth });
+  const penerimaLines = doc.splitTextToSize(spj.penerima, contentWidth) as string[];
+  doc.text(penerimaLines, leftX, y);
   doc.setFont('helvetica', 'normal');
-  y += 4.8;
-  doc.text(spj.alamatPenerima, leftX, y, { maxWidth: contentWidth });
-  y += 7.2;
-  doc.text(
+  y += penerimaLines.length * 5.0;
+  const alamatLines = doc.splitTextToSize(spj.alamatPenerima || '-', contentWidth) as string[];
+  doc.text(alamatLines, leftX, y);
+  y += alamatLines.length * 5.0 + 2.5;
+  const introLines = doc.splitTextToSize(
     `Mohon dikirimkan barang/jasa untuk keperluan ${spj.uraianKegiatan} (Dana BOS ${spj.sekolah.tahunAnggaran}) dengan rincian:`,
-    leftX,
-    y,
-    { maxWidth: contentWidth }
-  );
+    contentWidth
+  ) as string[];
+  doc.text(introLines, leftX, y);
 
-  y += 10.5;
+  y += introLines.length * 5.0 + 3.5;
   y = drawItemsTable(doc, spj, y, 'nota_pesanan');
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.3);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(
+  const closingLines = doc.splitTextToSize(
     'Pembayaran dilakukan secara non-tunai/tunai setelah barang/jasa diterima dalam kondisi baik dan lengkap sesuai BAST.',
-    leftX,
-    y,
-    { maxWidth: contentWidth }
-  );
+    contentWidth
+  ) as string[];
+  doc.text(closingLines, leftX, y);
 
-  y += 13;
-  if (y + 36 > pageHeight - PDF_MARGIN_MM) {
+  y += closingLines.length * 5.0 + 7.5;
+  if (y + 38 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -385,68 +397,82 @@ async function renderBastPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setTextColor(0, 0, 0);
   doc.text('BERITA ACARA SERAH TERIMA BARANG / JASA', pageWidth / 2, y, { align: 'center' });
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.text(`Nomor: ${spj.nomorBast}`, pageWidth / 2, y + 5.2, { align: 'center' });
+  doc.setFontSize(11);
+  doc.text(`Nomor: ${spj.nomorBast}`, pageWidth / 2, y + 5.6, { align: 'center' });
 
-  y += 12.5;
+  y += 13;
   const parts = parseIsoDateParts(spj.tanggalBast);
   const hari = hariIndonesia(spj.tanggalBast);
   const tanggalTeks = formatTanggalIndonesia(spj.tanggalBast);
 
-  doc.setFontSize(9.2);
-  const pembuka = `Pada hari ini ${hari}, tanggal ${tanggalTeks} (tahun ${parts.year}), kami yang bertanda tangan di bawah ini:`;
-  doc.text(pembuka, leftX, y, { maxWidth: contentWidth });
-  y += 9.5;
+  doc.setFontSize(11);
+  const pembukaLines = doc.splitTextToSize(
+    `Pada hari ini ${hari}, tanggal ${tanggalTeks} (tahun ${parts.year}), kami yang bertanda tangan di bawah ini:`,
+    contentWidth
+  ) as string[];
+  doc.text(pembukaLines, leftX, y);
+  y += pembukaLines.length * 5.0 + 2.5;
 
-  doc.text(`1. Nama / Penyedia : ${spj.penerima}`, leftX + 2, y, { maxWidth: contentWidth - 2 });
-  y += 4.8;
-  doc.text(`   Alamat          : ${spj.alamatPenerima}`, leftX + 2, y, {
-    maxWidth: contentWidth - 2,
-  });
-  y += 4.8;
-  doc.text('   Selanjutnya disebut sebagai PIHAK PERTAMA (Yang Menyerahkan).', leftX + 2, y, {
-    maxWidth: contentWidth - 2,
-  });
-  y += 7.0;
+  const p1NamaLines = doc.splitTextToSize(
+    `1. Nama / Penyedia : ${spj.penerima}`,
+    contentWidth - 2
+  ) as string[];
+  doc.text(p1NamaLines, leftX + 2, y);
+  y += p1NamaLines.length * 5.0;
 
-  doc.text(
-    `2. Nama / Jabatan  : ${spj.sekolah.namaPengurusBarang} / Pengurus Barang ${spj.sekolah.namaSekolah}`,
-    leftX + 2,
-    y,
-    { maxWidth: contentWidth - 2 }
-  );
-  y += 4.8;
-  doc.text(`   NIP             : ${spj.sekolah.nipPengurusBarang}`, leftX + 2, y, {
-    maxWidth: contentWidth - 2,
-  });
-  y += 4.8;
-  doc.text('   Selanjutnya disebut sebagai PIHAK KEDUA (Yang Menerima).', leftX + 2, y, {
-    maxWidth: contentWidth - 2,
-  });
-  y += 8.2;
+  const p1AlamatLines = doc.splitTextToSize(
+    `   Alamat : ${spj.alamatPenerima || '-'}`,
+    contentWidth - 2
+  ) as string[];
+  doc.text(p1AlamatLines, leftX + 2, y);
+  y += p1AlamatLines.length * 5.0;
 
-  doc.text(
+  const p1KetLines = doc.splitTextToSize(
+    '   Selanjutnya disebut sebagai PIHAK PERTAMA (Yang Menyerahkan).',
+    contentWidth - 2
+  ) as string[];
+  doc.text(p1KetLines, leftX + 2, y);
+  y += p1KetLines.length * 5.0 + 2.5;
+
+  const p2NamaLines = doc.splitTextToSize(
+    `2. Nama / Jabatan : ${spj.sekolah.namaPengurusBarang} / Pengurus Barang ${spj.sekolah.namaSekolah}`,
+    contentWidth - 2
+  ) as string[];
+  doc.text(p2NamaLines, leftX + 2, y);
+  y += p2NamaLines.length * 5.0;
+
+  doc.text(`   NIP : ${spj.sekolah.nipPengurusBarang}`, leftX + 2, y, {
+    maxWidth: contentWidth - 2,
+  });
+  y += 5.0;
+
+  const p2KetLines = doc.splitTextToSize(
+    '   Selanjutnya disebut sebagai PIHAK KEDUA (Yang Menerima).',
+    contentWidth - 2
+  ) as string[];
+  doc.text(p2KetLines, leftX + 2, y);
+  y += p2KetLines.length * 5.0 + 3.0;
+
+  const dasarLines = doc.splitTextToSize(
     `Berdasarkan Nota Pesanan Nomor ${spj.nomorNotaPesanan}, PIHAK PERTAMA menyerahkan kepada PIHAK KEDUA barang/jasa dalam keadaan baik, lengkap, dan sesuai spesifikasi sebagai berikut:`,
-    leftX,
-    y,
-    { maxWidth: contentWidth }
-  );
+    contentWidth
+  ) as string[];
+  doc.text(dasarLines, leftX, y);
 
-  y += 10.5;
+  y += dasarLines.length * 5.0 + 3.5;
   y = drawItemsTable(doc, spj, y);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(
+  const penutupLines = doc.splitTextToSize(
     'Demikian Berita Acara Serah Terima ini dibuat untuk dipergunakan sebagai dasar pembayaran dana BOS.',
-    leftX,
-    y,
-    { maxWidth: contentWidth }
-  );
+    contentWidth
+  ) as string[];
+  doc.text(penutupLines, leftX, y);
 
-  y += 11.5;
-  if (y + 36 > pageHeight - PDF_MARGIN_MM) {
+  y += penutupLines.length * 5.0 + 6.5;
+  if (y + 42 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -506,7 +532,7 @@ async function renderKuitansiPage(doc: jsPDF, spj: SpjDocumentPackage) {
   // Top-left metadata block
   y += 12;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   const metaRows: Array<[string, string]> = [
     ['Nomor', extractKuitansiShortNumber(spj.nomorKuitansi, spj.noBuktiBku)],
@@ -516,51 +542,53 @@ async function renderKuitansiPage(doc: jsPDF, spj: SpjDocumentPackage) {
   ];
   for (const [label, val] of metaRows) {
     doc.text(label, leftX, y);
-    doc.text(':', leftX + 32, y);
-    doc.text(val, leftX + 36, y);
-    y += 5.2;
+    doc.text(':', leftX + 36, y);
+    doc.text(val, leftX + 40, y);
+    y += 5.6;
   }
-  drawDashedLine(doc, leftX, y - 1.5, leftX + 74);
+  drawDashedLine(doc, leftX, y - 1.4, leftX + 82);
 
   // Body lines with dashed underlines
   y += 9.5;
-  doc.setFontSize(10);
-  const colonX = leftX + 36;
-  const valX = leftX + 40;
+  doc.setFontSize(11);
+  const colonX = leftX + 38;
+  const valX = leftX + 42;
   const valMaxW = rightX - valX - 2;
 
   doc.text('Telah terima dari', leftX, y);
   doc.text(':', colonX, y);
-  doc.text(`Bendahara BOS ${s.namaSekolah}`, valX, y, { maxWidth: valMaxW });
-  drawDashedLine(doc, valX, y + 1.9, rightX);
+  const terimaLines = doc.splitTextToSize(`Bendahara BOS ${s.namaSekolah}`, valMaxW) as string[];
+  doc.text(terimaLines, valX, y);
+  const terimaEndY = y + (terimaLines.length - 1) * 5.0 + 2.0;
+  drawDashedLine(doc, valX, terimaEndY, rightX);
 
-  y += 9.2;
+  y = terimaEndY + 7.5;
   doc.text('Uang sejumlah', leftX, y);
   doc.text(':', colonX, y);
   doc.setFont('helvetica', 'bolditalic');
   const terbilangLines = doc.splitTextToSize(spj.terbilang, valMaxW) as string[];
   doc.text(terbilangLines, valX, y);
-  const terbilangEndY = y + (terbilangLines.length - 1) * 4.8 + 1.9;
+  const terbilangEndY = y + (terbilangLines.length - 1) * 5.0 + 2.0;
   drawDashedLine(doc, valX, terbilangEndY, rightX);
 
-  y = terbilangEndY + 7.2;
+  y = terbilangEndY + 7.5;
   doc.setFont('helvetica', 'normal');
   doc.text('Untuk Pembayaran', leftX, y);
   doc.text(':', colonX, y);
   const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, valMaxW) as string[];
   doc.text(uraianLines, valX, y);
-  const uraianEndY = y + (uraianLines.length - 1) * 4.8 + 1.9;
+  const uraianEndY = y + (uraianLines.length - 1) * 5.0 + 2.0;
   drawDashedLine(doc, valX, uraianEndY, rightX);
 
   // Skewed Parallelogram Amount Box: Terbilang : [ Rp. 2.500.000 ]
   y = uraianEndY + 12;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.text('Terbilang', leftX, y + 6.5);
-  doc.text(':', leftX + 21, y + 6.5);
+  doc.setFontSize(11);
+  doc.text('Terbilang', leftX, y + 6.8);
+  doc.text(':', leftX + 22, y + 6.8);
 
-  const boxX = leftX + 26;
-  const boxW = 50;
+  const boxX = leftX + 27;
+  const boxW = 54;
   const boxH = 10.5;
   const skew = 2.8;
   doc.setDrawColor(0, 0, 0);
@@ -578,7 +606,7 @@ async function renderKuitansiPage(doc: jsPDF, spj: SpjDocumentPackage) {
     true
   );
   doc.setFont('helvetica', 'bolditalic');
-  doc.setFontSize(11.8);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   doc.text(formatRupiahDot(spj.jumlahBruto), boxX + boxW / 2 + skew / 2, y + 7.0, {
     align: 'center',
@@ -588,61 +616,63 @@ async function renderKuitansiPage(doc: jsPDF, spj: SpjDocumentPackage) {
   y += 22;
   const col1X = leftX;
   const col2X = leftX + 56;
-  const col3X = leftX + 114;
+  const col3X = leftX + 112;
 
   const kotaTtd = (s.kecamatan || s.kabupaten || '')
     .replace(/^(Kecamatan|Kec\.)\s+/i, '')
     .replace(/^Kab\.\s*/i, '');
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(`${kotaTtd}, ${formatTanggalSlash(spj.tanggalKuitansi)}`, col3X, y);
+  doc.text(`${kotaTtd}, ${formatTanggalSlash(spj.tanggalKuitansi)}`, col3X, y, {
+    maxWidth: rightX - col3X,
+  });
 
-  y += 8;
+  y += 8.5;
   doc.text('Setuju bayar', col1X, y);
-  doc.text(/UPT/i.test(s.namaSekolah) ? 'Kepala UPT,' : 'Kepala Sekolah,', col1X, y + 4.8);
+  doc.text(/UPT/i.test(s.namaSekolah) ? 'Kepala UPT,' : 'Kepala Sekolah,', col1X, y + 5.2);
 
   doc.text(
     `Lunas Bayar : ${formatTanggalSlash(spj.tanggalLunasBayar || spj.tanggalKuitansi)}`,
     col2X,
     y
   );
-  doc.text('Bendahara BOSP,', col2X, y + 4.8);
+  doc.text('Bendahara BOSP,', col2X, y + 5.2);
 
-  doc.text('Yang Menerima,', col3X, y + 4.8);
+  doc.text('Yang Menerima,', col3X, y + 5.2);
 
   const nameY = y + 27;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   doc.setDrawColor(0, 0, 0);
-  doc.text(s.namaKepalaSekolah, col1X, nameY, { maxWidth: 50 });
+  doc.text(s.namaKepalaSekolah, col1X, nameY, { maxWidth: 52 });
   doc.setLineWidth(0.35);
   doc.line(
     col1X,
-    nameY + 1.1,
-    col1X + Math.min(50, Math.max(38, doc.getTextWidth(s.namaKepalaSekolah))),
-    nameY + 1.1
+    nameY + 1.2,
+    col1X + Math.min(52, Math.max(38, doc.getTextWidth(s.namaKepalaSekolah))),
+    nameY + 1.2
   );
 
-  doc.text(s.namaBendahara, col2X, nameY, { maxWidth: 50 });
+  doc.text(s.namaBendahara, col2X, nameY, { maxWidth: 52 });
   doc.line(
     col2X,
-    nameY + 1.1,
-    col2X + Math.min(50, Math.max(38, doc.getTextWidth(s.namaBendahara))),
-    nameY + 1.1
+    nameY + 1.2,
+    col2X + Math.min(52, Math.max(38, doc.getTextWidth(s.namaBendahara))),
+    nameY + 1.2
   );
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.0);
+  doc.setFontSize(11);
   doc.text(spj.penerima, col3X, nameY, { maxWidth: rightX - col3X });
-  drawDashedLine(doc, col3X, nameY + 1.5, rightX);
+  drawDashedLine(doc, col3X, nameY + 1.6, rightX);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(`NIP. ${s.nipKepalaSekolah}`, col1X, nameY + 5.2);
-  doc.text(`NIP. ${s.nipBendahara}`, col2X, nameY + 5.2);
+  doc.text(`NIP. ${s.nipKepalaSekolah}`, col1X, nameY + 5.6, { maxWidth: 52 });
+  doc.text(`NIP. ${s.nipBendahara}`, col2X, nameY + 5.6, { maxWidth: 52 });
 }
 
 async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
@@ -657,27 +687,27 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
 
   // Header Penyedia (kiri) & Identitas Faktur (kanan)
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text('PENYEDIA BARANG / JASA', leftX, topY + 2);
+  doc.text('PENYEDIA BARANG / JASA', leftX, topY + 2.5);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  const vendorLines = doc.splitTextToSize(spj.penerima.toUpperCase(), 86) as string[];
-  doc.text(vendorLines, leftX, topY + 7.5);
-  const vendorEndY = topY + 7.5 + (vendorLines.length - 1) * 5.2;
+  const vendorLines = doc.splitTextToSize(spj.penerima.toUpperCase(), 76) as string[];
+  doc.text(vendorLines, leftX, topY + 8.0);
+  const vendorEndY = topY + 8.0 + (vendorLines.length - 1) * 5.0;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  const addrLines = doc.splitTextToSize(spj.alamatPenerima || '-', 86) as string[];
-  doc.text(addrLines, leftX, vendorEndY + 5.0);
-  const addrEndY = vendorEndY + 5.0 + (addrLines.length - 1) * 4.2;
+  const addrLines = doc.splitTextToSize(spj.alamatPenerima || '-', 76) as string[];
+  doc.text(addrLines, leftX, vendorEndY + 5.2);
+  const addrEndY = vendorEndY + 5.2 + (addrLines.length - 1) * 4.8;
   doc.text(
     `NPWP: ${spj.npwpPenerima && spj.npwpPenerima !== '-' ? spj.npwpPenerima : 'Non-NPWP'}`,
     leftX,
-    addrEndY + 4.8
+    addrEndY + 5.2
   );
 
   // Kanan: Judul FAKTUR BELANJA & metadata
@@ -687,18 +717,18 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.text('FAKTUR BELANJA', rightX, topY + 4.2, { align: 'right' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.8);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(`No. Faktur : ${nomorFaktur}`, rightX, topY + 10.2, { align: 'right' });
-  doc.text(`Tanggal : ${formatTanggalIndonesia(tanggalFaktur)}`, rightX, topY + 14.8, {
+  doc.text(`No. Faktur : ${nomorFaktur}`, rightX, topY + 10.6, { align: 'right' });
+  doc.text(`Tanggal : ${formatTanggalIndonesia(tanggalFaktur)}`, rightX, topY + 15.6, {
     align: 'right',
   });
-  doc.text(`Ref. Nota Pesanan : ${spj.nomorNotaPesanan}`, rightX, topY + 19.4, {
+  doc.text(`Ref. Nota Pesanan : ${spj.nomorNotaPesanan}`, rightX, topY + 20.6, {
     align: 'right',
   });
-  doc.text(`No. Bukti BKU : ${spj.noBuktiBku}`, rightX, topY + 24.0, { align: 'right' });
+  doc.text(`No. Bukti BKU : ${spj.noBuktiBku}`, rightX, topY + 25.6, { align: 'right' });
 
-  let y = Math.max(addrEndY + 9, topY + 27.5);
+  let y = Math.max(addrEndY + 9.5, topY + 29.5);
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.85);
   doc.line(leftX, y, rightX, y);
@@ -710,62 +740,63 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setLineWidth(0.3);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.0);
+  doc.setFontSize(11);
   const kepadaNameLines = doc.splitTextToSize(
     `Bendahara BOSP ${spj.sekolah.namaSekolah}`,
     contentWidth / 2 - 6
   ) as string[];
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.4);
+  doc.setFontSize(11);
   const schoolAddr = [spj.sekolah.alamat, spj.sekolah.kabupaten].filter(Boolean).join(', ');
   const schoolAddrLines = doc.splitTextToSize(schoolAddr, contentWidth / 2 - 6) as string[];
-  doc.setFontSize(8.6);
   const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth / 2 - 6) as string[];
+  const rightMetaLines = doc.splitTextToSize(
+    `Keg: ${spj.kodeKegiatan}  |  Rek: ${spj.kodeRekening}`,
+    contentWidth / 2 - 6
+  ) as string[];
 
-  const addrStartOffset = 10 + kepadaNameLines.length * 4.2;
-  const leftBlockH = addrStartOffset + schoolAddrLines.length * 3.9 + 7.2;
-  const rightBlockH = 10 + uraianLines.length * 4.0 + 7.2;
-  const infoBoxH = Math.max(25, leftBlockH, rightBlockH);
+  const addrStartOffset = 11.2 + kepadaNameLines.length * 4.8;
+  const leftBlockH = addrStartOffset + schoolAddrLines.length * 4.8 + 8.0;
+  const rightBlockH = 11.2 + uraianLines.length * 4.8 + rightMetaLines.length * 4.8 + 3.5;
+  const infoBoxH = Math.max(30, leftBlockH, rightBlockH);
   doc.rect(leftX, y, contentWidth, infoBoxH, 'FD');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text('KEPADA YTH.', leftX + 3, y + 5.0);
-  doc.text('KEPERLUAN / URAIAN TRANSAKSI', leftX + contentWidth / 2 + 2, y + 5.0);
+  doc.text('KEPADA YTH.', leftX + 3, y + 5.5);
+  doc.text('KEPERLUAN / URAIAN TRANSAKSI', leftX + contentWidth / 2 + 2, y + 5.5);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(kepadaNameLines, leftX + 3, y + 10);
+  doc.text(kepadaNameLines, leftX + 3, y + 11.2);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.4);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   doc.text(schoolAddrLines, leftX + 3, y + addrStartOffset);
   doc.text(
     `NPSN: ${spj.sekolah.npsn}  |  TA ${spj.sekolah.tahunAnggaran}`,
     leftX + 3,
-    y + infoBoxH - 2.8
+    y + infoBoxH - 3.0
   );
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.6);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(uraianLines, leftX + contentWidth / 2 + 2, y + 10);
-  doc.setFontSize(8.2);
-  doc.setTextColor(0, 0, 0);
+  doc.text(uraianLines, leftX + contentWidth / 2 + 2, y + 11.2);
   doc.text(
-    `Keg: ${spj.kodeKegiatan}  |  Rek: ${spj.kodeRekening}`,
+    rightMetaLines,
     leftX + contentWidth / 2 + 2,
-    y + infoBoxH - 2.8
+    y + infoBoxH - 3.0 - (rightMetaLines.length - 1) * 4.8
   );
 
   y += infoBoxH + 6.5;
   y = drawItemsTable(doc, spj, y);
 
   // Ringkasan Total, Pajak & Terbilang
-  const summaryW = 72;
+  const summaryW = 82;
   const summaryX = rightX - summaryW;
   const taxLines: Array<[string, number]> = [];
   if (spj.ppn > 0) taxLines.push(['PPN (11%)', spj.ppn]);
@@ -779,7 +810,7 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
     taxLines.push(['Total Potongan Pajak', totalPajakPdf]);
   }
 
-  const summaryH = 16.5 + taxLines.length * 4.8;
+  const summaryH = 19.0 + taxLines.length * 5.4;
   if (y + summaryH + 38 > pageHeight - PDF_MARGIN_MM - 20) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
@@ -788,18 +819,20 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   // Kiri: Terbilang
   const leftNoteMaxW = contentWidth - summaryW - 6;
   doc.setFont('helvetica', 'bolditalic');
-  doc.setFontSize(9.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(`Terbilang: ${spj.terbilang}`, leftX, y + 4.5, { maxWidth: leftNoteMaxW });
+  const terbilangNoteLines = doc.splitTextToSize(`Terbilang: ${spj.terbilang}`, leftNoteMaxW) as string[];
+  doc.text(terbilangNoteLines, leftX, y + 5.0);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(
+  const noteStartY = y + 5.0 + terbilangNoteLines.length * 5.0 + 2.5;
+  const noteLines = doc.splitTextToSize(
     'Barang/jasa sebagaimana tercantum pada faktur ini telah diserahkan sesuai pesanan.',
-    leftX,
-    y + 14.5,
-    { maxWidth: leftNoteMaxW }
-  );
+    leftNoteMaxW
+  ) as string[];
+  doc.text(noteLines, leftX, noteStartY);
+  const leftNoteTotalH = noteStartY - y + noteLines.length * 5.0;
 
   // Kanan: Kotak Total
   doc.setFillColor(248, 248, 248);
@@ -807,27 +840,27 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setLineWidth(0.3);
   doc.rect(summaryX, y, summaryW, summaryH, 'FD');
 
-  let sy = y + 5.2;
+  let sy = y + 5.8;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.6);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   doc.text('Subtotal / Bruto', summaryX + 3, sy);
   doc.text(formatRupiah(spj.jumlahBruto), rightX - 3, sy, { align: 'right' });
 
   for (const [label, val] of taxLines) {
-    sy += 4.8;
+    sy += 5.4;
     doc.text(label, summaryX + 3, sy);
     doc.text(formatRupiah(val), rightX - 3, sy, { align: 'right' });
   }
 
-  sy += 3.2;
+  sy += 3.5;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
   doc.line(summaryX + 2, sy, rightX - 2, sy);
-  sy += 4.8;
+  sy += 5.5;
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   const hasNettoDiff = spj.jumlahNetto !== spj.jumlahBruto;
   doc.text(hasNettoDiff ? 'Total Dibayar (Netto)' : 'Total Tagihan Faktur', summaryX + 3, sy);
@@ -835,8 +868,8 @@ async function renderFakturBelanjaPage(doc: jsPDF, spj: SpjDocumentPackage) {
     align: 'right',
   });
 
-  y += Math.max(summaryH, 18) + 12;
-  if (y + 36 > pageHeight - PDF_MARGIN_MM) {
+  y += Math.max(summaryH, leftNoteTotalH, 22) + 12;
+  if (y + 38 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -877,77 +910,81 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setTextColor(0, 0, 0);
   doc.text('DAFTAR PENERIMAAN HONORARIUM', pageWidth / 2, y, { align: 'center' });
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.2);
-  doc.text(`Nomor: ${nomorDoc}  |  No. Bukti BKU: ${spj.noBuktiBku}`, pageWidth / 2, y + 5.2, {
+  doc.setFontSize(11);
+  doc.text(`Nomor: ${nomorDoc}  |  No. Bukti BKU: ${spj.noBuktiBku}`, pageWidth / 2, y + 5.6, {
     align: 'center',
   });
 
-  y += 12;
-  doc.setFontSize(8.8);
+  y += 12.5;
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth - 36) as string[];
+  const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth - 40) as string[];
   doc.text('Kegiatan / Uraian', leftX, y);
-  doc.text(':', leftX + 32, y);
+  doc.text(':', leftX + 36, y);
   doc.setFont('helvetica', 'bold');
-  doc.text(uraianLines, leftX + 36, y);
-  y += uraianLines.length * 4.3 + 1.8;
+  doc.text(uraianLines, leftX + 40, y);
+  y += uraianLines.length * 4.9 + 1.8;
 
   doc.setFont('helvetica', 'normal');
   doc.text('Kode Keg. / Rek.', leftX, y);
-  doc.text(':', leftX + 32, y);
+  doc.text(':', leftX + 36, y);
   doc.text(
     `${spj.kodeKegiatan}  /  ${spj.kodeRekening}  (TA ${spj.sekolah.tahunAnggaran})`,
-    leftX + 36,
-    y
+    leftX + 40,
+    y,
+    { maxWidth: contentWidth - 40 }
   );
-  y += 4.8;
+  y += 5.4;
 
   doc.text('Tanggal Bayar', leftX, y);
-  doc.text(':', leftX + 32, y);
-  doc.text(formatTanggalIndonesia(tanggalDoc), leftX + 36, y);
-  y += 7;
+  doc.text(':', leftX + 36, y);
+  doc.text(formatTanggalIndonesia(tanggalDoc), leftX + 40, y);
+  y += 7.5;
 
-  const fixedHonW = 7 + 21 + 14 + 17.5 + 18.5 + 15.5 + 19 + 22.7; // 135.2
-  const namaHonW = contentWidth - fixedHonW; // 29 mm pada F4
+  const fixedHonW = 7.5 + 18 + 13 + 21.5 + 22.5 + 18 + 22.5 + 18; // 141.0
+  const namaHonW = contentWidth - fixedHonW; // 23.2 mm pada F4
   const cols = [
-    { label: 'No', x: leftX, w: 7, align: 'center' as const },
-    { label: 'Nama Penerima', x: leftX + 7, w: namaHonW, align: 'left' as const },
-    { label: 'Jabatan / Tugas', x: leftX + 7 + namaHonW, w: 21, align: 'left' as const },
-    { label: 'Vol', x: leftX + 28 + namaHonW, w: 14, align: 'center' as const },
-    { label: 'Besaran', x: leftX + 42 + namaHonW, w: 17.5, align: 'right' as const },
-    { label: 'Bruto', x: leftX + 59.5 + namaHonW, w: 18.5, align: 'right' as const },
-    { label: 'PPh 21', x: leftX + 78 + namaHonW, w: 15.5, align: 'right' as const },
-    { label: 'Netto', x: leftX + 93.5 + namaHonW, w: 19, align: 'right' as const },
-    { label: 'Tanda Tangan', x: leftX + 112.5 + namaHonW, w: 22.7, align: 'center' as const },
+    { label: 'No', x: leftX, w: 7.5, align: 'center' as const },
+    { label: 'Nama Penerima', x: leftX + 7.5, w: namaHonW, align: 'left' as const },
+    { label: 'Jabatan / Tugas', x: leftX + 7.5 + namaHonW, w: 18, align: 'left' as const },
+    { label: 'Vol', x: leftX + 25.5 + namaHonW, w: 13, align: 'center' as const },
+    { label: 'Besaran', x: leftX + 38.5 + namaHonW, w: 21.5, align: 'right' as const },
+    { label: 'Bruto', x: leftX + 60 + namaHonW, w: 22.5, align: 'right' as const },
+    { label: 'PPh 21', x: leftX + 82.5 + namaHonW, w: 18, align: 'right' as const },
+    { label: 'Netto', x: leftX + 100.5 + namaHonW, w: 22.5, align: 'right' as const },
+    { label: 'Tanda Tangan', x: leftX + 123 + namaHonW, w: 18, align: 'center' as const },
   ];
 
   const drawHeader = (headerY: number) => {
+    const headerH = 14;
     doc.setFillColor(242, 242, 242);
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.3);
-    doc.rect(leftX, headerY, contentWidth, 9.5, 'FD');
+    doc.rect(leftX, headerY, contentWidth, headerH, 'FD');
     let hcx = leftX;
     for (let i = 0; i < cols.length - 1; i++) {
       hcx += cols[i].w;
-      doc.line(hcx, headerY, hcx, headerY + 9.5);
+      doc.line(hcx, headerY, hcx, headerY + headerH);
     }
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.0);
+    doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
     for (const c of cols) {
       const tx =
         c.align === 'center'
           ? c.x + c.w / 2
           : c.align === 'right'
-            ? c.x + c.w - 1.5
-            : c.x + 1.5;
-      doc.text(c.label, tx, headerY + 6.1, { align: c.align });
+            ? c.x + c.w - 1.2
+            : c.x + 1.2;
+      const lines = doc.splitTextToSize(c.label, c.w - 2) as string[];
+      const startLineY = lines.length > 1 ? headerY + 5.6 : headerY + 8.6;
+      doc.text(lines, tx, startLineY, { align: c.align });
     }
-    return headerY + 9.5;
+    return headerY + headerH;
   };
 
   y = drawHeader(y);
-  doc.setFontSize(7.9);
+  doc.setFontSize(11);
 
   let sumItemBruto = 0;
   let sumItemPph21 = 0;
@@ -955,7 +992,7 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   spj.items.forEach((item, idx) => {
     const namaLines = doc.splitTextToSize(
       item.namaBarang || spj.penerima,
-      cols[1].w - 3
+      cols[1].w - 2.4
     ) as string[];
     const jabatanText = item.jabatanPeran?.trim()
       ? item.spesifikasi && item.spesifikasi !== '-'
@@ -964,15 +1001,15 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
       : item.spesifikasi && item.spesifikasi !== '-'
         ? item.spesifikasi
         : '-';
-    const jabLines = doc.splitTextToSize(jabatanText, cols[2].w - 3) as string[];
-    const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 2) as string[];
+    const jabLines = doc.splitTextToSize(jabatanText, cols[2].w - 2.4) as string[];
+    const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 1.5) as string[];
     const rowLines = Math.max(namaLines.length, jabLines.length, volLines.length, 1);
-    const rowHeight = Math.max(11, rowLines * 4.1 + 3.8);
+    const rowHeight = Math.max(12.5, rowLines * 4.8 + 4.2);
 
     if (y + rowHeight > maxContentBottomY) {
       doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
       y = drawHeader(PDF_MARGIN_MM);
-      doc.setFontSize(7.9);
+      doc.setFontSize(11);
     }
 
     const rowBruto = Math.max(0, Math.round(item.jumlah || 0));
@@ -992,29 +1029,38 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
 
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(0, 0, 0);
-    doc.text(String(idx + 1), cols[0].x + cols[0].w / 2, y + 5.6, { align: 'center' });
-    doc.text(namaLines, cols[1].x + 1.5, y + 5.2);
-    doc.text(jabLines, cols[2].x + 1.5, y + 5.2);
-    doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.2, { align: 'center' });
-    doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 5.6, {
+    doc.text(String(idx + 1), cols[0].x + cols[0].w / 2, y + 6.2, { align: 'center' });
+    doc.text(namaLines, cols[1].x + 1.2, y + 5.8);
+    doc.text(jabLines, cols[2].x + 1.2, y + 5.8);
+    doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.8, { align: 'center' });
+    doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.2, y + 6.2, {
       align: 'right',
+      maxWidth: cols[4].w - 2.2,
     });
-    doc.text(formatRupiah(rowBruto), cols[5].x + cols[5].w - 1.5, y + 5.6, { align: 'right' });
-    doc.text(formatRupiah(rowPph21), cols[6].x + cols[6].w - 1.5, y + 5.6, { align: 'right' });
+    doc.text(formatRupiah(rowBruto), cols[5].x + cols[5].w - 1.2, y + 6.2, {
+      align: 'right',
+      maxWidth: cols[5].w - 2.2,
+    });
+    doc.text(formatRupiah(rowPph21), cols[6].x + cols[6].w - 1.2, y + 6.2, {
+      align: 'right',
+      maxWidth: cols[6].w - 2.2,
+    });
     doc.setFont('helvetica', 'bold');
-    doc.text(formatRupiah(rowNetto), cols[7].x + cols[7].w - 1.5, y + 5.6, { align: 'right' });
+    doc.text(formatRupiah(rowNetto), cols[7].x + cols[7].w - 1.2, y + 6.2, {
+      align: 'right',
+      maxWidth: cols[7].w - 2.2,
+    });
 
     // Tanda tangan zig-zag (1. ..... kiri, 2. ..... kanan)
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.4);
-    const sigX = idx % 2 === 0 ? cols[8].x + 1.5 : cols[8].x + 10.5;
-    doc.text(`${idx + 1}. ........`, sigX, y + rowHeight - 2.6);
-    doc.setFontSize(7.9);
+    doc.setFontSize(11);
+    const sigX = idx % 2 === 0 ? cols[8].x + 1.2 : cols[8].x + 5.5;
+    doc.text(`${idx + 1}. ...`, sigX, y + rowHeight - 2.6, { maxWidth: cols[8].w - 2 });
 
     y += rowHeight;
   });
 
-  if (y + 10 > maxContentBottomY) {
+  if (y + 10.5 > maxContentBottomY) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM;
   }
@@ -1026,38 +1072,47 @@ async function renderFakturHonorariumPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setFillColor(245, 245, 245);
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
-  doc.rect(leftX, y, contentWidth, 9.2, 'FD');
+  doc.rect(leftX, y, contentWidth, 10.5, 'FD');
   let tcx = leftX;
   for (let i = 0; i < cols.length - 1; i++) {
     tcx += cols[i].w;
-    if (i >= 4) doc.line(tcx, y, tcx, y + 9.2);
+    if (i >= 4) doc.line(tcx, y, tcx, y + 10.5);
   }
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text('JUMLAH TOTAL', cols[4].x + cols[4].w - 1.5, y + 6.0, { align: 'right' });
-  doc.text(formatRupiah(totalBruto), cols[5].x + cols[5].w - 1.5, y + 6.0, { align: 'right' });
-  doc.text(formatRupiah(totalPph21), cols[6].x + cols[6].w - 1.5, y + 6.0, { align: 'right' });
-  doc.text(formatRupiah(totalNetto), cols[7].x + cols[7].w - 1.5, y + 6.0, { align: 'right' });
+  doc.text('JUMLAH TOTAL', cols[4].x + cols[4].w - 1.2, y + 6.9, { align: 'right' });
+  doc.text(formatRupiah(totalBruto), cols[5].x + cols[5].w - 1.2, y + 6.9, {
+    align: 'right',
+    maxWidth: cols[5].w - 2.2,
+  });
+  doc.text(formatRupiah(totalPph21), cols[6].x + cols[6].w - 1.2, y + 6.9, {
+    align: 'right',
+    maxWidth: cols[6].w - 2.2,
+  });
+  doc.text(formatRupiah(totalNetto), cols[7].x + cols[7].w - 1.2, y + 6.9, {
+    align: 'right',
+    maxWidth: cols[7].w - 2.2,
+  });
 
-  y += 13.5;
+  y += 14.5;
   doc.setFont('helvetica', 'bolditalic');
-  doc.setFontSize(9.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(`Terbilang: ${terbilang(totalBruto)}`, leftX, y, { maxWidth: contentWidth });
-  y += 5.5;
+  const honTerbLines = doc.splitTextToSize(`Terbilang: ${terbilang(totalBruto)}`, contentWidth) as string[];
+  doc.text(honTerbLines, leftX, y);
+  y += honTerbLines.length * 5.0 + 1.5;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.4);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(
+  const honNetLines = doc.splitTextToSize(
     `Total Diterima Bersih (Netto): ${formatRupiah(totalNetto)} (Potongan PPh 21: ${formatRupiah(totalPph21)})`,
-    leftX,
-    y,
-    { maxWidth: contentWidth }
-  );
+    contentWidth
+  ) as string[];
+  doc.text(honNetLines, leftX, y);
 
-  y += 11;
-  if (y + 36 > pageHeight - PDF_MARGIN_MM) {
+  y += honNetLines.length * 5.0 + 8;
+  if (y + 40 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -1100,85 +1155,87 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
     align: 'center',
   });
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.2);
-  doc.text(`Nomor: ${nomorDoc}  |  No. Bukti BKU: ${spj.noBuktiBku}`, pageWidth / 2, y + 5.2, {
+  doc.setFontSize(11);
+  doc.text(`Nomor: ${nomorDoc}  |  No. Bukti BKU: ${spj.noBuktiBku}`, pageWidth / 2, y + 5.6, {
     align: 'center',
   });
 
-  y += 12;
-  doc.setFontSize(8.8);
+  y += 12.5;
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth - 36) as string[];
+  const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth - 40) as string[];
   doc.text('Keperluan / Tugas', leftX, y);
-  doc.text(':', leftX + 32, y);
+  doc.text(':', leftX + 36, y);
   doc.setFont('helvetica', 'bold');
-  doc.text(uraianLines, leftX + 36, y);
-  y += uraianLines.length * 4.3 + 1.8;
+  doc.text(uraianLines, leftX + 40, y);
+  y += uraianLines.length * 4.9 + 1.8;
 
   doc.setFont('helvetica', 'normal');
   doc.text('Kode Keg. / Rek.', leftX, y);
-  doc.text(':', leftX + 32, y);
+  doc.text(':', leftX + 36, y);
   doc.text(
     `${spj.kodeKegiatan}  /  ${spj.kodeRekening}  (TA ${spj.sekolah.tahunAnggaran})`,
-    leftX + 36,
-    y
+    leftX + 40,
+    y,
+    { maxWidth: contentWidth - 40 }
   );
-  y += 4.8;
+  y += 5.4;
 
   doc.text('Tanggal Bayar', leftX, y);
-  doc.text(':', leftX + 32, y);
-  doc.text(formatTanggalIndonesia(tanggalDoc), leftX + 36, y);
-  y += 7;
+  doc.text(':', leftX + 36, y);
+  doc.text(formatTanggalIndonesia(tanggalDoc), leftX + 40, y);
+  y += 7.5;
 
-  const fixedSppdW = 7.5 + 35 + 16.5 + 19.5 + 21 + 20; // 119.5
-  const tujuanSppdW = contentWidth - fixedSppdW; // 44.7 mm pada F4
+  const fixedSppdW = 8 + 33 + 16 + 23 + 25 + 22; // 127
+  const tujuanSppdW = contentWidth - fixedSppdW; // 37.2 mm pada F4
   const cols = [
-    { label: 'No', x: leftX, w: 7.5, align: 'center' as const },
-    { label: 'Nama Pelaksana / NIP', x: leftX + 7.5, w: 35, align: 'left' as const },
+    { label: 'No', x: leftX, w: 8, align: 'center' as const },
+    { label: 'Nama Pelaksana / NIP', x: leftX + 8, w: 33, align: 'left' as const },
     {
       label: 'Tujuan & Rincian Biaya',
-      x: leftX + 42.5,
+      x: leftX + 41,
       w: tujuanSppdW,
       align: 'left' as const,
     },
     {
       label: 'Lama / Vol',
-      x: leftX + 42.5 + tujuanSppdW,
-      w: 16.5,
+      x: leftX + 41 + tujuanSppdW,
+      w: 16,
       align: 'center' as const,
     },
     {
       label: 'Tarif Satuan',
-      x: leftX + 59 + tujuanSppdW,
-      w: 19.5,
+      x: leftX + 57 + tujuanSppdW,
+      w: 23,
       align: 'right' as const,
     },
     {
       label: 'Jumlah Diterima',
-      x: leftX + 78.5 + tujuanSppdW,
-      w: 21,
+      x: leftX + 80 + tujuanSppdW,
+      w: 25,
       align: 'right' as const,
     },
     {
       label: 'Tanda Tangan',
-      x: leftX + 99.5 + tujuanSppdW,
-      w: 20,
+      x: leftX + 105 + tujuanSppdW,
+      w: 22,
       align: 'center' as const,
     },
   ];
 
   const drawHeader = (headerY: number) => {
+    const headerH = 14;
     doc.setFillColor(242, 242, 242);
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.3);
-    doc.rect(leftX, headerY, contentWidth, 9.5, 'FD');
+    doc.rect(leftX, headerY, contentWidth, headerH, 'FD');
     let hcx = leftX;
     for (let i = 0; i < cols.length - 1; i++) {
       hcx += cols[i].w;
-      doc.line(hcx, headerY, hcx, headerY + 9.5);
+      doc.line(hcx, headerY, hcx, headerY + headerH);
     }
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.0);
+    doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
     for (const c of cols) {
       const tx =
@@ -1187,13 +1244,15 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
           : c.align === 'right'
             ? c.x + c.w - 1.5
             : c.x + 1.5;
-      doc.text(c.label, tx, headerY + 6.1, { align: c.align });
+      const lines = doc.splitTextToSize(c.label, c.w - 2) as string[];
+      const startLineY = lines.length > 1 ? headerY + 5.6 : headerY + 8.6;
+      doc.text(lines, tx, startLineY, { align: c.align });
     }
-    return headerY + 9.5;
+    return headerY + headerH;
   };
 
   y = drawHeader(y);
-  doc.setFontSize(8.0);
+  doc.setFontSize(11);
 
   let sumSppd = 0;
 
@@ -1211,12 +1270,12 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
     const tujuanLines = doc.splitTextToSize(tujuanText, cols[2].w - 3) as string[];
     const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 2) as string[];
     const rowLines = Math.max(pelaksanaLines.length, tujuanLines.length, volLines.length, 1);
-    const rowHeight = Math.max(11.2, rowLines * 4.1 + 3.8);
+    const rowHeight = Math.max(12.5, rowLines * 4.8 + 4.2);
 
     if (y + rowHeight > maxContentBottomY) {
       doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
       y = drawHeader(PDF_MARGIN_MM);
-      doc.setFontSize(8.0);
+      doc.setFontSize(11);
     }
 
     const rowAmount = Math.max(0, Math.round(item.jumlah || 0));
@@ -1233,26 +1292,29 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
 
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(0, 0, 0);
-    doc.text(String(idx + 1), cols[0].x + cols[0].w / 2, y + 5.6, { align: 'center' });
-    doc.text(pelaksanaLines, cols[1].x + 1.5, y + 5.2);
-    doc.text(tujuanLines, cols[2].x + 1.5, y + 5.2);
-    doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.2, { align: 'center' });
-    doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 5.6, {
+    doc.text(String(idx + 1), cols[0].x + cols[0].w / 2, y + 6.2, { align: 'center' });
+    doc.text(pelaksanaLines, cols[1].x + 1.5, y + 5.8);
+    doc.text(tujuanLines, cols[2].x + 1.5, y + 5.8);
+    doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.8, { align: 'center' });
+    doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 6.2, {
       align: 'right',
+      maxWidth: cols[4].w - 2.5,
     });
     doc.setFont('helvetica', 'bold');
-    doc.text(formatRupiah(rowAmount), cols[5].x + cols[5].w - 1.5, y + 5.6, { align: 'right' });
+    doc.text(formatRupiah(rowAmount), cols[5].x + cols[5].w - 1.5, y + 6.2, {
+      align: 'right',
+      maxWidth: cols[5].w - 2.5,
+    });
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.4);
-    const sigX = idx % 2 === 0 ? cols[6].x + 1.5 : cols[6].x + 9.0;
-    doc.text(`${idx + 1}. ......`, sigX, y + rowHeight - 2.6);
-    doc.setFontSize(8.0);
+    doc.setFontSize(11);
+    const sigX = idx % 2 === 0 ? cols[6].x + 1.5 : cols[6].x + 7.0;
+    doc.text(`${idx + 1}. ...`, sigX, y + rowHeight - 2.6, { maxWidth: cols[6].w - 2 });
 
     y += rowHeight;
   });
 
-  if (y + 10 > maxContentBottomY) {
+  if (y + 10.5 > maxContentBottomY) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM;
   }
@@ -1262,38 +1324,41 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   doc.setFillColor(245, 245, 245);
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
-  doc.rect(leftX, y, contentWidth, 9.2, 'FD');
+  doc.rect(leftX, y, contentWidth, 10.5, 'FD');
   let tcx = leftX;
   for (let i = 0; i < cols.length - 1; i++) {
     tcx += cols[i].w;
-    if (i >= 4) doc.line(tcx, y, tcx, y + 9.2);
+    if (i >= 4) doc.line(tcx, y, tcx, y + 10.5);
   }
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text('TOTAL BIAYA PERJALANAN DINAS (SPPD)', cols[4].x + cols[4].w - 1.5, y + 6.0, {
+  doc.text('TOTAL BIAYA PERJALANAN DINAS (SPPD)', cols[4].x + cols[4].w - 1.5, y + 6.9, {
     align: 'right',
   });
-  doc.text(formatRupiah(totalSppd), cols[5].x + cols[5].w - 1.5, y + 6.0, { align: 'right' });
+  doc.text(formatRupiah(totalSppd), cols[5].x + cols[5].w - 1.5, y + 6.9, {
+    align: 'right',
+    maxWidth: cols[5].w - 2.5,
+  });
 
-  y += 13.5;
+  y += 14.5;
   doc.setFont('helvetica', 'bolditalic');
-  doc.setFontSize(9.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(`Terbilang: ${terbilang(totalSppd)}`, leftX, y, { maxWidth: contentWidth });
-  y += 5.5;
+  const sppdTerbLines = doc.splitTextToSize(`Terbilang: ${terbilang(totalSppd)}`, contentWidth) as string[];
+  doc.text(sppdTerbLines, leftX, y);
+  y += sppdTerbLines.length * 5.0 + 1.5;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.4);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(
+  const sppdNoteLines = doc.splitTextToSize(
     'Biaya perjalanan dinas telah dibayarkan sesuai bukti pengeluaran riil / surat tugas (bebas potongan pajak).',
-    leftX,
-    y,
-    { maxWidth: contentWidth }
-  );
+    contentWidth
+  ) as string[];
+  doc.text(sppdNoteLines, leftX, y);
 
-  y += 11;
-  if (y + 36 > pageHeight - PDF_MARGIN_MM) {
+  y += sppdNoteLines.length * 5.0 + 8;
+  if (y + 40 > pageHeight - PDF_MARGIN_MM) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -1397,23 +1462,27 @@ function drawSignatureBlockCompact(
   nip: string
 ) {
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.4);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(title, x + width / 2, y, { align: 'center' });
+  const titleLines = doc.splitTextToSize(title, width + 6) as string[];
+  doc.text(titleLines, x + width / 2, y, { align: 'center' });
+  const extraTitleH = Math.max(0, titleLines.length - 1) * 4.2;
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.4);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(name, x + width / 2, y + 22.5, { align: 'center', maxWidth: width - 2 });
+  const nameY = y + 20.5 + extraTitleH;
+  doc.text(name, x + width / 2, nameY, { align: 'center', maxWidth: width });
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
-  doc.line(x + 4, y + 23.6, x + width - 4, y + 23.6);
+  doc.line(x + 3, nameY + 1.1, x + width - 3, nameY + 1.1);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.6);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia', x + width / 2, y + 27.5, {
+  doc.text(nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia', x + width / 2, nameY + 5.2, {
     align: 'center',
+    maxWidth: width + 6,
   });
 }
 
@@ -1427,28 +1496,28 @@ async function renderKuitansiFakturSinglePage(
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_MM;
   const contentWidth = rightX - leftX; // 164.2 mm pada F4
-  const maxBottomY = pageHeight - 16; // 314 mm pada F4 agar muat tanda tangan penuh 1 lembar
+  const maxBottomY = pageHeight - 12; // 318 mm pada F4 agar muat tanda tangan penuh 1 lembar
   const s = spj.sekolah;
 
   // =========================================================
   // BAGIAN ATAS: KUITANSI (dengan Kop Surat ringkas)
   // =========================================================
-  let y = await drawKopSuratCompact(doc, spj, 18);
+  let y = await drawKopSuratCompact(doc, spj, 12);
 
   // Garis tipis pemisah di atas judul KUITANSI
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.35);
   doc.line(leftX, y - 0.8, rightX, y - 0.8);
 
-  y += 4.2;
+  y += 3.8;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(0, 0, 0);
   doc.text('K U I T A N S I', pageWidth / 2, y, { align: 'center' });
 
-  y += 7.0;
+  y += 6.0;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.8);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   const metaRows: Array<[string, string]> = [
     ['Nomor', extractKuitansiShortNumber(spj.nomorKuitansi, spj.noBuktiBku)],
@@ -1458,50 +1527,52 @@ async function renderKuitansiFakturSinglePage(
   ];
   for (const [label, val] of metaRows) {
     doc.text(label, leftX, y);
-    doc.text(':', leftX + 29, y);
-    doc.text(val, leftX + 33, y);
-    y += 4.4;
+    doc.text(':', leftX + 34, y);
+    doc.text(val, leftX + 38, y);
+    y += 4.6;
   }
-  drawDashedLine(doc, leftX, y - 1.0, leftX + 70);
+  drawDashedLine(doc, leftX, y - 1.0, leftX + 78);
 
-  y += 5.5;
-  doc.setFontSize(9.0);
-  const colonX = leftX + 33;
-  const valX = leftX + 37;
+  y += 4.8;
+  doc.setFontSize(11);
+  const colonX = leftX + 38;
+  const valX = leftX + 42;
   const valMaxW = rightX - valX - 1;
 
   doc.text('Telah terima dari', leftX, y);
   doc.text(':', colonX, y);
-  doc.text(`Bendahara BOS ${s.namaSekolah}`, valX, y, { maxWidth: valMaxW });
-  drawDashedLine(doc, valX, y + 1.6, rightX);
+  const terimaLines = doc.splitTextToSize(`Bendahara BOS ${s.namaSekolah}`, valMaxW) as string[];
+  doc.text(terimaLines, valX, y);
+  const terimaEndY = y + (terimaLines.length - 1) * 4.6 + 1.5;
+  drawDashedLine(doc, valX, terimaEndY, rightX);
 
-  y += 6.2;
+  y = terimaEndY + 4.8;
   doc.text('Uang sejumlah', leftX, y);
   doc.text(':', colonX, y);
   doc.setFont('helvetica', 'bolditalic');
   const terbilangLines = doc.splitTextToSize(spj.terbilang, valMaxW) as string[];
   doc.text(terbilangLines, valX, y);
-  const terbilangEndY = y + (terbilangLines.length - 1) * 4.2 + 1.6;
+  const terbilangEndY = y + (terbilangLines.length - 1) * 4.6 + 1.5;
   drawDashedLine(doc, valX, terbilangEndY, rightX);
 
-  y = terbilangEndY + 5.2;
+  y = terbilangEndY + 4.8;
   doc.setFont('helvetica', 'normal');
   doc.text('Untuk Pembayaran', leftX, y);
   doc.text(':', colonX, y);
   const uraianLines = doc.splitTextToSize(spj.uraianKegiatan, valMaxW) as string[];
   doc.text(uraianLines, valX, y);
-  const uraianEndY = y + (uraianLines.length - 1) * 4.2 + 1.6;
+  const uraianEndY = y + (uraianLines.length - 1) * 4.6 + 1.5;
   drawDashedLine(doc, valX, uraianEndY, rightX);
 
   // Kotak Terbilang Rp
-  y = uraianEndY + 6.0;
+  y = uraianEndY + 4.2;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.0);
-  doc.text('Terbilang', leftX, y + 5.4);
-  doc.text(':', leftX + 19, y + 5.4);
+  doc.setFontSize(11);
+  doc.text('Terbilang', leftX, y + 5.6);
+  doc.text(':', leftX + 21, y + 5.6);
 
-  const boxX = leftX + 23;
-  const boxW = 46;
+  const boxX = leftX + 26;
+  const boxW = 50;
   const boxH = 8.4;
   const skew = 2.2;
   doc.setDrawColor(0, 0, 0);
@@ -1519,78 +1590,80 @@ async function renderKuitansiFakturSinglePage(
     true
   );
   doc.setFont('helvetica', 'bolditalic');
-  doc.setFontSize(10.5);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(formatRupiahDot(spj.jumlahBruto), boxX + boxW / 2 + skew / 2, y + 5.7, {
+  doc.text(formatRupiahDot(spj.jumlahBruto), boxX + boxW / 2 + skew / 2, y + 5.8, {
     align: 'center',
   });
 
   // Tanda tangan Kuitansi (3 kolom)
-  y += boxH + 6.0;
+  y += boxH + 4.8;
   const col1X = leftX;
-  const col2X = leftX + 56;
-  const col3X = leftX + 114;
+  const col2X = leftX + 55;
+  const col3X = leftX + 112;
   const kotaTtd = (s.kecamatan || s.kabupaten || '')
     .replace(/^(Kecamatan|Kec\.)\s+/i, '')
     .replace(/^Kab\.\s*/i, '');
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.4);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(`${kotaTtd}, ${formatTanggalSlash(spj.tanggalKuitansi)}`, col3X, y);
+  doc.text(`${kotaTtd}, ${formatTanggalSlash(spj.tanggalKuitansi)}`, col3X, y, {
+    maxWidth: rightX - col3X,
+  });
 
-  y += 4.5;
+  y += 4.6;
   doc.text('Setuju bayar', col1X, y);
-  doc.text(/UPT/i.test(s.namaSekolah) ? 'Kepala UPT,' : 'Kepala Sekolah,', col1X, y + 3.8);
+  doc.text(/UPT/i.test(s.namaSekolah) ? 'Kepala UPT,' : 'Kepala Sekolah,', col1X, y + 4.4);
 
   doc.text(
     `Lunas Bayar : ${formatTanggalSlash(spj.tanggalLunasBayar || spj.tanggalKuitansi)}`,
     col2X,
     y
   );
-  doc.text('Bendahara BOSP,', col2X, y + 3.8);
-  doc.text('Yang Menerima,', col3X, y + 3.8);
+  doc.text('Bendahara BOSP,', col2X, y + 4.4);
+  doc.text('Yang Menerima,', col3X, y + 4.4);
 
-  const kuitansiNameY = y + 17.0;
+  const kuitansiNameY = y + 16.5;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.4);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   doc.setDrawColor(0, 0, 0);
-  doc.text(s.namaKepalaSekolah, col1X, kuitansiNameY, { maxWidth: 50 });
+  doc.text(s.namaKepalaSekolah, col1X, kuitansiNameY, { maxWidth: 52 });
   doc.setLineWidth(0.35);
   doc.line(
     col1X,
     kuitansiNameY + 1.0,
-    col1X + Math.min(50, Math.max(34, doc.getTextWidth(s.namaKepalaSekolah))),
+    col1X + Math.min(52, Math.max(36, doc.getTextWidth(s.namaKepalaSekolah))),
     kuitansiNameY + 1.0
   );
 
-  doc.text(s.namaBendahara, col2X, kuitansiNameY, { maxWidth: 50 });
+  doc.text(s.namaBendahara, col2X, kuitansiNameY, { maxWidth: 52 });
   doc.line(
     col2X,
     kuitansiNameY + 1.0,
-    col2X + Math.min(50, Math.max(34, doc.getTextWidth(s.namaBendahara))),
+    col2X + Math.min(52, Math.max(36, doc.getTextWidth(s.namaBendahara))),
     kuitansiNameY + 1.0
   );
 
   doc.text(spj.penerima, col3X, kuitansiNameY, { maxWidth: rightX - col3X });
-  drawDashedLine(doc, col3X, kuitansiNameY + 1.2, rightX);
+  drawDashedLine(doc, col3X, kuitansiNameY + 1.3, rightX);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.8);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(`NIP. ${s.nipKepalaSekolah}`, col1X, kuitansiNameY + 4.3);
-  doc.text(`NIP. ${s.nipBendahara}`, col2X, kuitansiNameY + 4.3);
+  doc.text(`NIP. ${s.nipKepalaSekolah}`, col1X, kuitansiNameY + 4.6, { maxWidth: 52 });
+  doc.text(`NIP. ${s.nipBendahara}`, col2X, kuitansiNameY + 4.6, { maxWidth: 52 });
 
   // =========================================================
   // GARIS PEMISAH ANTARA KUITANSI (ATAS) & FAKTUR (BAWAH)
   // =========================================================
-  const dividerY = kuitansiNameY + 7.8;
+  const dividerY = kuitansiNameY + 7.2;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.45);
   doc.line(leftX, dividerY, rightX, dividerY);
 
-  y = dividerY + 5.0;
+  y = dividerY + 4.8;
 
   // =========================================================
   // BAGIAN BAWAH: FAKTUR (di lembar yang sama)
@@ -1600,57 +1673,58 @@ async function renderKuitansiFakturSinglePage(
   if (fmt === 'honorarium') {
     const tanggalDoc = spj.tanggalLunasBayar || spj.tanggalFaktur || spj.tanggalKuitansi;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
+    doc.setFontSize(12);
     doc.setTextColor(0, 0, 0);
     doc.text('DAFTAR PENERIMAAN HONORARIUM', pageWidth / 2, y, { align: 'center' });
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.0);
-    doc.text(`Nomor: ${nomorFaktur}  |  No. Bukti BKU: ${spj.noBuktiBku}`, pageWidth / 2, y + 4.2, {
+    doc.setFontSize(11);
+    doc.text(`Nomor: ${nomorFaktur}  |  No. Bukti BKU: ${spj.noBuktiBku}`, pageWidth / 2, y + 4.8, {
       align: 'center',
     });
 
-    y += 8.2;
-    doc.setFontSize(7.8);
+    y += 9.8;
+    doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
-    const hUraian = doc.splitTextToSize(spj.uraianKegiatan, contentWidth - 30) as string[];
+    const hUraian = doc.splitTextToSize(spj.uraianKegiatan, contentWidth - 40) as string[];
     doc.text('Kegiatan / Uraian :', leftX, y);
     doc.setFont('helvetica', 'bold');
-    doc.text(hUraian, leftX + 28, y);
-    y += hUraian.length * 3.6 + 1.0;
+    doc.text(hUraian, leftX + 38, y);
+    y += hUraian.length * 4.6 + 1.2;
     doc.setFont('helvetica', 'normal');
-    doc.text(
+    const hMetaLines = doc.splitTextToSize(
       `Kode: ${spj.kodeKegiatan} / ${spj.kodeRekening} (TA ${s.tahunAnggaran})   |   Tgl Bayar: ${formatTanggalIndonesia(tanggalDoc)}`,
-      leftX,
-      y
-    );
-    y += 4.5;
+      contentWidth
+    ) as string[];
+    doc.text(hMetaLines, leftX, y);
+    y += hMetaLines.length * 4.6 + 1.5;
 
-    const fixedHonW = 7 + 21 + 14 + 17.5 + 18.5 + 15.5 + 19 + 22.7; // 135.2
-    const namaHonW = contentWidth - fixedHonW; // 29 mm pada F4
+    const fixedHonW = 7.5 + 18 + 13 + 21.5 + 22.5 + 18 + 22.5 + 18; // 141.0
+    const namaHonW = contentWidth - fixedHonW; // 23.2 mm pada F4
     const cols = [
-      { label: 'No', x: leftX, w: 7, align: 'center' as const },
-      { label: 'Nama Penerima', x: leftX + 7, w: namaHonW, align: 'left' as const },
-      { label: 'Jabatan / Tugas', x: leftX + 7 + namaHonW, w: 21, align: 'left' as const },
-      { label: 'Vol', x: leftX + 28 + namaHonW, w: 14, align: 'center' as const },
-      { label: 'Besaran', x: leftX + 42 + namaHonW, w: 17.5, align: 'right' as const },
-      { label: 'Bruto', x: leftX + 59.5 + namaHonW, w: 18.5, align: 'right' as const },
-      { label: 'PPh 21', x: leftX + 78 + namaHonW, w: 15.5, align: 'right' as const },
-      { label: 'Netto', x: leftX + 93.5 + namaHonW, w: 19, align: 'right' as const },
-      { label: 'Tanda Tangan', x: leftX + 112.5 + namaHonW, w: 22.7, align: 'center' as const },
+      { label: 'No', x: leftX, w: 7.5, align: 'center' as const },
+      { label: 'Nama Penerima', x: leftX + 7.5, w: namaHonW, align: 'left' as const },
+      { label: 'Jabatan / Tugas', x: leftX + 7.5 + namaHonW, w: 18, align: 'left' as const },
+      { label: 'Vol', x: leftX + 25.5 + namaHonW, w: 13, align: 'center' as const },
+      { label: 'Besaran', x: leftX + 38.5 + namaHonW, w: 21.5, align: 'right' as const },
+      { label: 'Bruto', x: leftX + 60 + namaHonW, w: 22.5, align: 'right' as const },
+      { label: 'PPh 21', x: leftX + 82.5 + namaHonW, w: 18, align: 'right' as const },
+      { label: 'Netto', x: leftX + 100.5 + namaHonW, w: 22.5, align: 'right' as const },
+      { label: 'Tanda Tangan', x: leftX + 123 + namaHonW, w: 18, align: 'center' as const },
     ];
 
     const drawHonHeader = (hy: number) => {
+      const headerH = 12.5;
       doc.setFillColor(242, 242, 242);
       doc.setDrawColor(0, 0, 0);
       doc.setLineWidth(0.3);
-      doc.rect(leftX, hy, contentWidth, 7.2, 'FD');
+      doc.rect(leftX, hy, contentWidth, headerH, 'FD');
       let hcx = leftX;
       for (let i = 0; i < cols.length - 1; i++) {
         hcx += cols[i].w;
-        doc.line(hcx, hy, hcx, hy + 7.2);
+        doc.line(hcx, hy, hcx, hy + headerH);
       }
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.4);
+      doc.setFontSize(11);
       doc.setTextColor(0, 0, 0);
       for (const c of cols) {
         const tx =
@@ -1659,28 +1733,30 @@ async function renderKuitansiFakturSinglePage(
             : c.align === 'right'
               ? c.x + c.w - 1.2
               : c.x + 1.2;
-        doc.text(c.label, tx, hy + 4.8, { align: c.align });
+        const lines = doc.splitTextToSize(c.label, c.w - 2) as string[];
+        const startLineY = lines.length > 1 ? hy + 5.0 : hy + 7.8;
+        doc.text(lines, tx, startLineY, { align: c.align });
       }
-      return hy + 7.2;
+      return hy + headerH;
     };
 
     y = drawHonHeader(y);
-    doc.setFontSize(7.4);
+    doc.setFontSize(11);
     let sumBruto = 0;
     let sumPph21 = 0;
 
     spj.items.forEach((item, idx) => {
-      const namaLines = doc.splitTextToSize(item.namaBarang || spj.penerima, cols[1].w - 2.5) as string[];
+      const namaLines = doc.splitTextToSize(item.namaBarang || spj.penerima, cols[1].w - 2.4) as string[];
       const jabText = item.jabatanPeran?.trim() || (item.spesifikasi && item.spesifikasi !== '-' ? item.spesifikasi : '-');
-      const jabLines = doc.splitTextToSize(jabText, cols[2].w - 2.5) as string[];
-      const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 2) as string[];
+      const jabLines = doc.splitTextToSize(jabText, cols[2].w - 2.4) as string[];
+      const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 1.5) as string[];
       const rowLines = Math.max(namaLines.length, jabLines.length, volLines.length, 1);
-      const rowH = Math.max(7.8, rowLines * 3.5 + 2.8);
+      const rowH = Math.max(10.5, rowLines * 4.5 + 3.5);
 
       if (y + rowH > maxBottomY - 6) {
         doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
         y = drawHonHeader(PDF_MARGIN_MM);
-        doc.setFontSize(7.4);
+        doc.setFontSize(11);
       }
 
       const rBruto = Math.max(0, Math.round(item.jumlah || 0));
@@ -1700,21 +1776,32 @@ async function renderKuitansiFakturSinglePage(
 
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(0, 0, 0);
-      doc.text(String(idx + 1), cols[0].x + cols[0].w / 2, y + 4.7, { align: 'center' });
-      doc.text(namaLines, cols[1].x + 1.2, y + 4.4);
-      doc.text(jabLines, cols[2].x + 1.2, y + 4.4);
-      doc.text(volLines, cols[3].x + cols[3].w / 2, y + 4.4, { align: 'center' });
-      doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.2, y + 4.7, { align: 'right' });
-      doc.text(formatRupiah(rBruto), cols[5].x + cols[5].w - 1.2, y + 4.7, { align: 'right' });
-      doc.text(formatRupiah(rPph21), cols[6].x + cols[6].w - 1.2, y + 4.7, { align: 'right' });
+      doc.text(String(idx + 1), cols[0].x + cols[0].w / 2, y + 5.8, { align: 'center' });
+      doc.text(namaLines, cols[1].x + 1.2, y + 5.5);
+      doc.text(jabLines, cols[2].x + 1.2, y + 5.5);
+      doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.5, { align: 'center' });
+      doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.2, y + 5.8, {
+        align: 'right',
+        maxWidth: cols[4].w - 2.2,
+      });
+      doc.text(formatRupiah(rBruto), cols[5].x + cols[5].w - 1.2, y + 5.8, {
+        align: 'right',
+        maxWidth: cols[5].w - 2.2,
+      });
+      doc.text(formatRupiah(rPph21), cols[6].x + cols[6].w - 1.2, y + 5.8, {
+        align: 'right',
+        maxWidth: cols[6].w - 2.2,
+      });
       doc.setFont('helvetica', 'bold');
-      doc.text(formatRupiah(rNetto), cols[7].x + cols[7].w - 1.2, y + 4.7, { align: 'right' });
+      doc.text(formatRupiah(rNetto), cols[7].x + cols[7].w - 1.2, y + 5.8, {
+        align: 'right',
+        maxWidth: cols[7].w - 2.2,
+      });
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.9);
-      const sigX = idx % 2 === 0 ? cols[8].x + 1.2 : cols[8].x + 10.2;
-      doc.text(`${idx + 1}. .....`, sigX, y + rowH - 2.0);
-      doc.setFontSize(7.4);
+      doc.setFontSize(11);
+      const sigX = idx % 2 === 0 ? cols[8].x + 1.2 : cols[8].x + 5.5;
+      doc.text(`${idx + 1}. ...`, sigX, y + rowH - 2.2, { maxWidth: cols[8].w - 2 });
       y += rowH;
     });
 
@@ -1722,36 +1809,49 @@ async function renderKuitansiFakturSinglePage(
     const totalPph21 = sumPph21 > 0 ? sumPph21 : spj.pph21;
     const totalNetto = Math.max(0, totalBruto - totalPph21);
 
+    if (y + 9.2 > maxBottomY) {
+      doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
+      y = PDF_MARGIN_MM;
+    }
+
     doc.setFillColor(245, 245, 245);
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.3);
-    doc.rect(leftX, y, contentWidth, 7.2, 'FD');
+    doc.rect(leftX, y, contentWidth, 9.2, 'FD');
     let tcx = leftX;
     for (let i = 0; i < cols.length - 1; i++) {
       tcx += cols[i].w;
-      if (i >= 4) doc.line(tcx, y, tcx, y + 7.2);
+      if (i >= 4) doc.line(tcx, y, tcx, y + 9.2);
     }
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.4);
+    doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
-    doc.text('JUMLAH TOTAL', cols[4].x + cols[4].w - 1.2, y + 4.8, { align: 'right' });
-    doc.text(formatRupiah(totalBruto), cols[5].x + cols[5].w - 1.2, y + 4.8, { align: 'right' });
-    doc.text(formatRupiah(totalPph21), cols[6].x + cols[6].w - 1.2, y + 4.8, { align: 'right' });
-    doc.text(formatRupiah(totalNetto), cols[7].x + cols[7].w - 1.2, y + 4.8, { align: 'right' });
+    doc.text('JUMLAH TOTAL', cols[4].x + cols[4].w - 1.2, y + 6.2, { align: 'right' });
+    doc.text(formatRupiah(totalBruto), cols[5].x + cols[5].w - 1.2, y + 6.2, {
+      align: 'right',
+      maxWidth: cols[5].w - 2.2,
+    });
+    doc.text(formatRupiah(totalPph21), cols[6].x + cols[6].w - 1.2, y + 6.2, {
+      align: 'right',
+      maxWidth: cols[6].w - 2.2,
+    });
+    doc.text(formatRupiah(totalNetto), cols[7].x + cols[7].w - 1.2, y + 6.2, {
+      align: 'right',
+      maxWidth: cols[7].w - 2.2,
+    });
 
-    y += 10.8;
+    y += 14.0;
     doc.setFont('helvetica', 'bolditalic');
-    doc.setFontSize(8.0);
+    doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
-    doc.text(
+    const honTerbLines = doc.splitTextToSize(
       `Terbilang: ${terbilang(totalBruto)} | Netto: ${formatRupiah(totalNetto)} (PPh 21: ${formatRupiah(totalPph21)})`,
-      leftX,
-      y,
-      { maxWidth: contentWidth }
-    );
+      contentWidth
+    ) as string[];
+    doc.text(honTerbLines, leftX, y);
 
-    y += 8;
-    if (y + 29 > maxBottomY) {
+    y += honTerbLines.length * 4.8 + 4.5;
+    if (y + 30 > maxBottomY) {
       doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
       y = PDF_MARGIN_MM + 4;
     }
@@ -1779,97 +1879,100 @@ async function renderKuitansiFakturSinglePage(
   if (fmt === 'sppd') {
     const tanggalDoc = spj.tanggalLunasBayar || spj.tanggalFaktur || spj.tanggalKuitansi;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.2);
+    doc.setFontSize(12);
     doc.setTextColor(0, 0, 0);
     doc.text('DAFTAR PENERIMAAN BIAYA PERJALANAN DINAS (SPPD)', pageWidth / 2, y, {
       align: 'center',
     });
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.0);
-    doc.text(`Nomor: ${nomorFaktur}  |  No. Bukti BKU: ${spj.noBuktiBku}`, pageWidth / 2, y + 4.2, {
+    doc.setFontSize(11);
+    doc.text(`Nomor: ${nomorFaktur}  |  No. Bukti BKU: ${spj.noBuktiBku}`, pageWidth / 2, y + 4.8, {
       align: 'center',
     });
 
-    y += 8.2;
-    doc.setFontSize(7.8);
+    y += 9.8;
+    doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
-    const sUraian = doc.splitTextToSize(spj.uraianKegiatan, contentWidth - 30) as string[];
+    const sUraian = doc.splitTextToSize(spj.uraianKegiatan, contentWidth - 40) as string[];
     doc.text('Keperluan / Tugas :', leftX, y);
     doc.setFont('helvetica', 'bold');
-    doc.text(sUraian, leftX + 28, y);
-    y += sUraian.length * 3.6 + 1.0;
+    doc.text(sUraian, leftX + 38, y);
+    y += sUraian.length * 4.6 + 1.2;
     doc.setFont('helvetica', 'normal');
-    doc.text(
+    const sMetaLines = doc.splitTextToSize(
       `Kode: ${spj.kodeKegiatan} / ${spj.kodeRekening} (TA ${s.tahunAnggaran})   |   Tgl Bayar: ${formatTanggalIndonesia(tanggalDoc)}`,
-      leftX,
-      y
-    );
-    y += 4.5;
+      contentWidth
+    ) as string[];
+    doc.text(sMetaLines, leftX, y);
+    y += sMetaLines.length * 4.6 + 1.5;
 
-    const fixedSppdW = 7.5 + 35 + 16.5 + 19.5 + 21 + 20; // 119.5
-    const tujuanSppdW = contentWidth - fixedSppdW; // 44.7 mm pada F4
+    const fixedSppdW = 8 + 33 + 16 + 23 + 25 + 22; // 127
+    const tujuanSppdW = contentWidth - fixedSppdW; // 37.2 mm pada F4
     const cols = [
-      { label: 'No', x: leftX, w: 7.5, align: 'center' as const },
-      { label: 'Nama Pelaksana / NIP', x: leftX + 7.5, w: 35, align: 'left' as const },
+      { label: 'No', x: leftX, w: 8, align: 'center' as const },
+      { label: 'Nama Pelaksana / NIP', x: leftX + 8, w: 33, align: 'left' as const },
       {
         label: 'Tujuan & Rincian Biaya',
-        x: leftX + 42.5,
+        x: leftX + 41,
         w: tujuanSppdW,
         align: 'left' as const,
       },
       {
         label: 'Lama / Vol',
-        x: leftX + 42.5 + tujuanSppdW,
-        w: 16.5,
+        x: leftX + 41 + tujuanSppdW,
+        w: 16,
         align: 'center' as const,
       },
       {
         label: 'Tarif Satuan',
-        x: leftX + 59 + tujuanSppdW,
-        w: 19.5,
+        x: leftX + 57 + tujuanSppdW,
+        w: 23,
         align: 'right' as const,
       },
       {
         label: 'Jumlah Diterima',
-        x: leftX + 78.5 + tujuanSppdW,
-        w: 21,
+        x: leftX + 80 + tujuanSppdW,
+        w: 25,
         align: 'right' as const,
       },
       {
         label: 'Tanda Tangan',
-        x: leftX + 99.5 + tujuanSppdW,
-        w: 20,
+        x: leftX + 105 + tujuanSppdW,
+        w: 22,
         align: 'center' as const,
       },
     ];
 
     const drawSppdHeader = (hy: number) => {
+      const headerH = 12.5;
       doc.setFillColor(242, 242, 242);
       doc.setDrawColor(0, 0, 0);
       doc.setLineWidth(0.3);
-      doc.rect(leftX, hy, contentWidth, 7.2, 'FD');
+      doc.rect(leftX, hy, contentWidth, headerH, 'FD');
       let hcx = leftX;
       for (let i = 0; i < cols.length - 1; i++) {
         hcx += cols[i].w;
-        doc.line(hcx, hy, hcx, hy + 7.2);
+        doc.line(hcx, hy, hcx, hy + headerH);
       }
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.4);
+      doc.setFontSize(11);
       doc.setTextColor(0, 0, 0);
       for (const c of cols) {
         const tx =
           c.align === 'center'
             ? c.x + c.w / 2
             : c.align === 'right'
-              ? c.x + c.w - 1.2
-              : c.x + 1.2;
-        doc.text(c.label, tx, hy + 4.8, { align: c.align });
+              ? c.x + c.w - 1.5
+              : c.x + 1.5;
+        const lines = doc.splitTextToSize(c.label, c.w - 2) as string[];
+        const startLineY = lines.length > 1 ? hy + 5.0 : hy + 7.8;
+        doc.text(lines, tx, startLineY, { align: c.align });
       }
-      return hy + 7.2;
+      return hy + headerH;
     };
 
     y = drawSppdHeader(y);
-    doc.setFontSize(7.4);
+    doc.setFontSize(11);
     let sumSppd = 0;
 
     spj.items.forEach((item, idx) => {
@@ -1886,12 +1989,12 @@ async function renderKuitansiFakturSinglePage(
       const tujuanLines = doc.splitTextToSize(tujuanText, cols[2].w - 2.5) as string[];
       const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 2) as string[];
       const rowLines = Math.max(pelaksanaLines.length, tujuanLines.length, volLines.length, 1);
-      const rowH = Math.max(7.8, rowLines * 3.5 + 2.8);
+      const rowH = Math.max(10.5, rowLines * 4.5 + 3.5);
 
       if (y + rowH > maxBottomY - 6) {
         doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
         y = drawSppdHeader(PDF_MARGIN_MM);
-        doc.setFontSize(7.4);
+        doc.setFontSize(11);
       }
 
       const rowAmount = Math.max(0, Math.round(item.jumlah || 0));
@@ -1908,46 +2011,61 @@ async function renderKuitansiFakturSinglePage(
 
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(0, 0, 0);
-      doc.text(String(idx + 1), cols[0].x + cols[0].w / 2, y + 4.7, { align: 'center' });
-      doc.text(pelaksanaLines, cols[1].x + 1.2, y + 4.4);
-      doc.text(tujuanLines, cols[2].x + 1.2, y + 4.4);
-      doc.text(volLines, cols[3].x + cols[3].w / 2, y + 4.4, { align: 'center' });
-      doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.2, y + 4.7, { align: 'right' });
+      doc.text(String(idx + 1), cols[0].x + cols[0].w / 2, y + 5.8, { align: 'center' });
+      doc.text(pelaksanaLines, cols[1].x + 1.5, y + 5.5);
+      doc.text(tujuanLines, cols[2].x + 1.5, y + 5.5);
+      doc.text(volLines, cols[3].x + cols[3].w / 2, y + 5.5, { align: 'center' });
+      doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 1.5, y + 5.8, {
+        align: 'right',
+        maxWidth: cols[4].w - 2.5,
+      });
       doc.setFont('helvetica', 'bold');
-      doc.text(formatRupiah(rowAmount), cols[5].x + cols[5].w - 1.2, y + 4.7, { align: 'right' });
+      doc.text(formatRupiah(rowAmount), cols[5].x + cols[5].w - 1.5, y + 5.8, {
+        align: 'right',
+        maxWidth: cols[5].w - 2.5,
+      });
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.9);
-      const sigX = idx % 2 === 0 ? cols[6].x + 1.2 : cols[6].x + 9.0;
-      doc.text(`${idx + 1}. .....`, sigX, y + rowH - 2.0);
-      doc.setFontSize(7.4);
+      doc.setFontSize(11);
+      const sigX = idx % 2 === 0 ? cols[6].x + 1.5 : cols[6].x + 7.0;
+      doc.text(`${idx + 1}. ...`, sigX, y + rowH - 2.2, { maxWidth: cols[6].w - 2 });
       y += rowH;
     });
 
     const totalSppd = sumSppd > 0 ? sumSppd : spj.jumlahBruto;
+
+    if (y + 9.2 > maxBottomY) {
+      doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
+      y = PDF_MARGIN_MM;
+    }
+
     doc.setFillColor(245, 245, 245);
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.3);
-    doc.rect(leftX, y, contentWidth, 7.2, 'FD');
+    doc.rect(leftX, y, contentWidth, 9.2, 'FD');
     let tcx = leftX;
     for (let i = 0; i < cols.length - 1; i++) {
       tcx += cols[i].w;
-      if (i >= 4) doc.line(tcx, y, tcx, y + 7.2);
+      if (i >= 4) doc.line(tcx, y, tcx, y + 9.2);
     }
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
-    doc.text('TOTAL BIAYA SPPD', cols[4].x + cols[4].w - 1.2, y + 4.8, { align: 'right' });
-    doc.text(formatRupiah(totalSppd), cols[5].x + cols[5].w - 1.2, y + 4.8, { align: 'right' });
+    doc.text('TOTAL BIAYA SPPD', cols[4].x + cols[4].w - 1.5, y + 6.2, { align: 'right' });
+    doc.text(formatRupiah(totalSppd), cols[5].x + cols[5].w - 1.5, y + 6.2, {
+      align: 'right',
+      maxWidth: cols[5].w - 2.5,
+    });
 
-    y += 10.8;
+    y += 14.0;
     doc.setFont('helvetica', 'bolditalic');
-    doc.setFontSize(8.0);
+    doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
-    doc.text(`Terbilang: ${terbilang(totalSppd)}`, leftX, y, { maxWidth: contentWidth });
+    const sppdTerbLines = doc.splitTextToSize(`Terbilang: ${terbilang(totalSppd)}`, contentWidth) as string[];
+    doc.text(sppdTerbLines, leftX, y);
 
-    y += 8;
-    if (y + 29 > maxBottomY) {
+    y += sppdTerbLines.length * 4.8 + 4.5;
+    if (y + 30 > maxBottomY) {
       doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
       y = PDF_MARGIN_MM + 4;
     }
@@ -1975,71 +2093,74 @@ async function renderKuitansiFakturSinglePage(
   // Format standar: Faktur Belanja (di bagian bawah lembar yang sama)
   const tanggalFaktur = spj.tanggalFaktur || spj.tanggalBast;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.6);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   doc.text('PENYEDIA BARANG / JASA', leftX, y);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  const vendorLines = doc.splitTextToSize(spj.penerima.toUpperCase(), 84) as string[];
+  const vendorLines = doc.splitTextToSize(spj.penerima.toUpperCase(), 76) as string[];
   doc.text(vendorLines, leftX, y + 4.8);
-  const vendorEndY = y + 4.8 + (vendorLines.length - 1) * 4.4;
+  const vendorEndY = y + 4.8 + (vendorLines.length - 1) * 4.5;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  const addrLines = doc.splitTextToSize(spj.alamatPenerima || '-', 84) as string[];
-  doc.text(addrLines, leftX, vendorEndY + 4.2);
-  const addrEndY = vendorEndY + 4.2 + (addrLines.length - 1) * 3.7;
+  const addrLines = doc.splitTextToSize(spj.alamatPenerima || '-', 76) as string[];
+  doc.text(addrLines, leftX, vendorEndY + 4.5);
+  const addrEndY = vendorEndY + 4.5 + (addrLines.length - 1) * 4.5;
   doc.text(
     `NPWP: ${spj.npwpPenerima && spj.npwpPenerima !== '-' ? spj.npwpPenerima : 'Non-NPWP'}`,
     leftX,
-    addrEndY + 4.0
+    addrEndY + 4.5
   );
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
   doc.setTextColor(0, 0, 0);
-  doc.text('FAKTUR BELANJA', rightX, y + 2.8, { align: 'right' });
+  doc.text('FAKTUR BELANJA', rightX, y + 2.4, { align: 'right' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(`No. Faktur : ${nomorFaktur}`, rightX, y + 7.6, { align: 'right' });
-  doc.text(`Tanggal : ${formatTanggalIndonesia(tanggalFaktur)}`, rightX, y + 11.4, {
+  doc.text(`No. Faktur : ${nomorFaktur}`, rightX, y + 7.2, { align: 'right' });
+  doc.text(`Tanggal : ${formatTanggalIndonesia(tanggalFaktur)}`, rightX, y + 11.7, {
     align: 'right',
   });
-  doc.text(`Ref. Nota Pesanan : ${spj.nomorNotaPesanan}`, rightX, y + 15.2, {
+  doc.text(`Ref. Nota Pesanan : ${spj.nomorNotaPesanan}`, rightX, y + 16.2, {
     align: 'right',
   });
-  doc.text(`No. Bukti BKU : ${spj.noBuktiBku}`, rightX, y + 19.0, {
+  doc.text(`No. Bukti BKU : ${spj.noBuktiBku}`, rightX, y + 20.7, {
     align: 'right',
   });
 
-  y = Math.max(addrEndY + 7.2, y + 22.0);
+  y = Math.max(addrEndY + 7.2, y + 23.0);
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.75);
   doc.line(leftX, y, rightX, y);
 
-  y += 3.8;
+  y += 3.2;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.2);
+  doc.setFontSize(11);
   const kepadaNameLines = doc.splitTextToSize(
     `Bendahara BOSP ${s.namaSekolah}`,
     contentWidth / 2 - 5
   ) as string[];
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.6);
+  doc.setFontSize(11);
   const schoolAddr = [s.alamat, s.kabupaten].filter(Boolean).join(', ');
   const schoolAddrLines = doc.splitTextToSize(schoolAddr, contentWidth / 2 - 5) as string[];
-  doc.setFontSize(7.8);
   const uraianFakturLines = doc.splitTextToSize(spj.uraianKegiatan, contentWidth / 2 - 5) as string[];
+  const rightMetaFakturLines = doc.splitTextToSize(
+    `Keg: ${spj.kodeKegiatan}  |  Rek: ${spj.kodeRekening}`,
+    contentWidth / 2 - 5
+  ) as string[];
 
-  const addrStartOffset = 8.4 + kepadaNameLines.length * 3.8;
-  const leftBlockH = addrStartOffset + schoolAddrLines.length * 3.5 + 5.8;
-  const rightBlockH = 8.4 + uraianFakturLines.length * 3.6 + 5.8;
-  const infoBoxH = Math.max(20, leftBlockH, rightBlockH);
+  const addrStartOffset = 9.4 + kepadaNameLines.length * 4.4;
+  const leftBlockH = addrStartOffset + schoolAddrLines.length * 4.4 + 6.4;
+  const rightBlockH = 9.4 + uraianFakturLines.length * 4.4 + rightMetaFakturLines.length * 4.4 + 2.8;
+  const infoBoxH = Math.max(25, leftBlockH, rightBlockH);
 
   doc.setFillColor(248, 248, 248);
   doc.setDrawColor(0, 0, 0);
@@ -2047,69 +2168,68 @@ async function renderKuitansiFakturSinglePage(
   doc.rect(leftX, y, contentWidth, infoBoxH, 'FD');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.6);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text('KEPADA YTH.', leftX + 2.8, y + 4.3);
-  doc.text('KEPERLUAN / URAIAN TRANSAKSI', leftX + contentWidth / 2 + 2, y + 4.3);
+  doc.text('KEPADA YTH.', leftX + 2.8, y + 4.8);
+  doc.text('KEPERLUAN / URAIAN TRANSAKSI', leftX + contentWidth / 2 + 2, y + 4.8);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.2);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(kepadaNameLines, leftX + 2.8, y + 8.4);
+  doc.text(kepadaNameLines, leftX + 2.8, y + 9.4);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.6);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   doc.text(schoolAddrLines, leftX + 2.8, y + addrStartOffset);
   doc.text(`NPSN: ${s.npsn}  |  TA ${s.tahunAnggaran}`, leftX + 2.8, y + infoBoxH - 2.4);
 
-  doc.setFontSize(7.8);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(uraianFakturLines, leftX + contentWidth / 2 + 2, y + 8.4);
-  doc.setFontSize(7.4);
-  doc.setTextColor(0, 0, 0);
+  doc.text(uraianFakturLines, leftX + contentWidth / 2 + 2, y + 9.4);
   doc.text(
-    `Keg: ${spj.kodeKegiatan}  |  Rek: ${spj.kodeRekening}`,
+    rightMetaFakturLines,
     leftX + contentWidth / 2 + 2,
-    y + infoBoxH - 2.4
+    y + infoBoxH - 2.4 - (rightMetaFakturLines.length - 1) * 4.4
   );
 
-  y += infoBoxH + 4.2;
+  y += infoBoxH + 3.5;
 
   // Tabel Item Faktur + Baris TOTAL NILAI TRANSAKSI (menyesuaikan lebar F4 164.2 mm)
-  const fixedFakturW = 8 + 32 + 18 + 25 + 25; // 108
-  const uraianFakturW = contentWidth - fixedFakturW; // 56.2 mm pada F4
+  const fixedFakturW = 9 + 28 + 20 + 28 + 28; // 113
+  const uraianFakturW = contentWidth - fixedFakturW; // 51.2 mm pada F4
   const fCols = [
-    { label: 'No', x: leftX, w: 8, align: 'center' as const },
-    { label: 'Uraian Barang / Jasa', x: leftX + 8, w: uraianFakturW, align: 'left' as const },
+    { label: 'No', x: leftX, w: 9, align: 'center' as const },
+    { label: 'Uraian Barang / Jasa', x: leftX + 9, w: uraianFakturW, align: 'left' as const },
     {
       label: 'Spesifikasi',
-      x: leftX + 8 + uraianFakturW,
-      w: 32,
+      x: leftX + 9 + uraianFakturW,
+      w: 28,
       align: 'left' as const,
     },
-    { label: 'Vol', x: leftX + 40 + uraianFakturW, w: 18, align: 'center' as const },
+    { label: 'Vol', x: leftX + 37 + uraianFakturW, w: 20, align: 'center' as const },
     {
       label: 'Harga Satuan',
-      x: leftX + 58 + uraianFakturW,
-      w: 25,
+      x: leftX + 57 + uraianFakturW,
+      w: 28,
       align: 'right' as const,
     },
-    { label: 'Jumlah', x: leftX + 83 + uraianFakturW, w: 25, align: 'right' as const },
+    { label: 'Jumlah', x: leftX + 85 + uraianFakturW, w: 28, align: 'right' as const },
   ];
 
   const drawFakturTableHead = (hy: number) => {
+    const headerH = 9.0;
     doc.setFillColor(242, 242, 242);
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.3);
-    doc.rect(leftX, hy, contentWidth, 7.8, 'FD');
+    doc.rect(leftX, hy, contentWidth, headerH, 'FD');
     let hcx = leftX;
     for (let i = 0; i < fCols.length - 1; i++) {
       hcx += fCols[i].w;
-      doc.line(hcx, hy, hcx, hy + 7.8);
+      doc.line(hcx, hy, hcx, hy + headerH);
     }
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.0);
+    doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
     for (const c of fCols) {
       const tx =
@@ -2118,27 +2238,27 @@ async function renderKuitansiFakturSinglePage(
           : c.align === 'right'
             ? c.x + c.w - 1.5
             : c.x + 1.5;
-      doc.text(c.label, tx, hy + 5.2, { align: c.align });
+      doc.text(c.label, tx, hy + 6.0, { align: c.align, maxWidth: c.w - 2.2 });
     }
-    return hy + 7.8;
+    return hy + headerH;
   };
 
   y = drawFakturTableHead(y);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.0);
+  doc.setFontSize(11);
 
   spj.items.forEach((item, index) => {
     const nameLines = doc.splitTextToSize(item.namaBarang, fCols[1].w - 3) as string[];
     const specLines = doc.splitTextToSize(item.spesifikasi || '-', fCols[2].w - 3) as string[];
     const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, fCols[3].w - 2) as string[];
     const rowLines = Math.max(nameLines.length, specLines.length, volLines.length, 1);
-    const rowH = Math.max(7.6, rowLines * 3.8 + 2.8);
+    const rowH = Math.max(9.0, rowLines * 4.4 + 3.0);
 
     if (y + rowH > maxBottomY - 6) {
       doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
       y = drawFakturTableHead(PDF_MARGIN_MM);
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.0);
+      doc.setFontSize(11);
     }
 
     doc.setDrawColor(0, 0, 0);
@@ -2151,21 +2271,23 @@ async function renderKuitansiFakturSinglePage(
     }
 
     doc.setTextColor(0, 0, 0);
-    doc.text(String(index + 1), fCols[0].x + fCols[0].w / 2, y + 4.9, { align: 'center' });
-    doc.text(nameLines, fCols[1].x + 1.5, y + 4.6);
-    doc.text(specLines, fCols[2].x + 1.5, y + 4.6);
-    doc.text(volLines, fCols[3].x + fCols[3].w / 2, y + 4.6, { align: 'center' });
-    doc.text(formatRupiah(item.hargaSatuan), fCols[4].x + fCols[4].w - 1.5, y + 4.9, {
+    doc.text(String(index + 1), fCols[0].x + fCols[0].w / 2, y + 5.6, { align: 'center' });
+    doc.text(nameLines, fCols[1].x + 1.5, y + 5.3);
+    doc.text(specLines, fCols[2].x + 1.5, y + 5.3);
+    doc.text(volLines, fCols[3].x + fCols[3].w / 2, y + 5.3, { align: 'center' });
+    doc.text(formatRupiah(item.hargaSatuan), fCols[4].x + fCols[4].w - 1.5, y + 5.6, {
       align: 'right',
+      maxWidth: fCols[4].w - 2.2,
     });
-    doc.text(formatRupiah(item.jumlah), fCols[5].x + fCols[5].w - 1.5, y + 4.9, {
+    doc.text(formatRupiah(item.jumlah), fCols[5].x + fCols[5].w - 1.5, y + 5.6, {
       align: 'right',
+      maxWidth: fCols[5].w - 2.2,
     });
 
     y += rowH;
   });
 
-  if (y + 7.8 > maxBottomY) {
+  if (y + 9.0 > maxBottomY) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM;
   }
@@ -2174,22 +2296,23 @@ async function renderKuitansiFakturSinglePage(
   doc.setFillColor(245, 245, 245);
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
-  doc.rect(leftX, y, contentWidth, 7.8, 'FD');
-  doc.line(fCols[5].x, y, fCols[5].x, y + 7.8);
+  doc.rect(leftX, y, contentWidth, 9.0, 'FD');
+  doc.line(fCols[5].x, y, fCols[5].x, y + 9.0);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text('TOTAL NILAI TRANSAKSI', fCols[4].x + fCols[4].w - 1.5, y + 5.2, {
+  doc.text('TOTAL NILAI TRANSAKSI', fCols[4].x + fCols[4].w - 1.5, y + 6.0, {
     align: 'right',
   });
-  doc.text(formatRupiah(spj.jumlahBruto), fCols[5].x + fCols[5].w - 1.5, y + 5.2, {
+  doc.text(formatRupiah(spj.jumlahBruto), fCols[5].x + fCols[5].w - 1.5, y + 6.0, {
     align: 'right',
+    maxWidth: fCols[5].w - 2.2,
   });
 
-  y += 11;
+  y += 11.5;
 
   // Ringkasan Total, Pajak & Terbilang (tanpa duplikasi blok tanda tangan)
-  const summaryW = 72;
+  const summaryW = 82;
   const summaryX = rightX - summaryW;
   const taxLines: Array<[string, number]> = [];
   if (spj.ppn > 0) taxLines.push(['PPN (11%)', spj.ppn]);
@@ -2202,7 +2325,7 @@ async function renderKuitansiFakturSinglePage(
     taxLines.push(['Total Potongan Pajak', totalPajakPdf]);
   }
 
-  const summaryH = 14.5 + taxLines.length * 4.2;
+  const summaryH = 16.0 + taxLines.length * 4.8;
   if (y + summaryH > maxBottomY) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
@@ -2210,45 +2333,47 @@ async function renderKuitansiFakturSinglePage(
 
   const leftNoteMaxW = contentWidth - summaryW - 6;
   doc.setFont('helvetica', 'bolditalic');
-  doc.setFontSize(8.4);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(`Terbilang: ${spj.terbilang}`, leftX, y + 4.2, { maxWidth: leftNoteMaxW });
+  const leftTerbLines = doc.splitTextToSize(`Terbilang: ${spj.terbilang}`, leftNoteMaxW) as string[];
+  doc.text(leftTerbLines, leftX, y + 4.8);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.6);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
-  doc.text(
+  const noteStartY = y + 4.8 + leftTerbLines.length * 4.6 + 2.0;
+  const leftNoteLines = doc.splitTextToSize(
     'Barang/jasa sebagaimana tercantum pada faktur ini telah diserahkan sesuai pesanan.',
-    leftX,
-    y + 12.6,
-    { maxWidth: leftNoteMaxW }
-  );
+    leftNoteMaxW
+  ) as string[];
+  doc.text(leftNoteLines, leftX, noteStartY);
+  const leftNoteTotalH = noteStartY - y + leftNoteLines.length * 4.6;
 
   doc.setFillColor(248, 248, 248);
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
   doc.rect(summaryX, y, summaryW, summaryH, 'FD');
 
-  let sy = y + 4.6;
+  let sy = y + 5.0;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.0);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   doc.text('Subtotal / Bruto', summaryX + 3.0, sy);
   doc.text(formatRupiah(spj.jumlahBruto), rightX - 3.0, sy, { align: 'right' });
 
   for (const [label, val] of taxLines) {
-    sy += 4.2;
+    sy += 4.8;
     doc.text(label, summaryX + 3.0, sy);
     doc.text(formatRupiah(val), rightX - 3.0, sy, { align: 'right' });
   }
 
-  sy += 2.6;
+  sy += 2.8;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
   doc.line(summaryX + 2, sy, rightX - 2, sy);
-  sy += 4.3;
+  sy += 4.8;
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.4);
+  doc.setFontSize(11);
   doc.setTextColor(0, 0, 0);
   const hasNettoDiff = spj.jumlahNetto !== spj.jumlahBruto;
   doc.text(hasNettoDiff ? 'Total Dibayar (Netto)' : 'Total Tagihan Faktur', summaryX + 3.0, sy);
@@ -2256,8 +2381,8 @@ async function renderKuitansiFakturSinglePage(
     align: 'right',
   });
 
-  y += Math.max(summaryH, 15) + 7.5;
-  if (y + 29 > maxBottomY) {
+  y += Math.max(summaryH, leftNoteTotalH, 16) + 5.0;
+  if (y + 28 > maxBottomY) {
     doc.addPage(PDF_PAGE_SIZE_F4, 'portrait');
     y = PDF_MARGIN_MM + 4;
   }
@@ -2361,12 +2486,12 @@ export function generateSampleBkuPdf(): void {
   doc.setFontSize(12);
   doc.text('BUKU KAS UMUM (BKU) DANA BOS REGULER - TAHAP 1 2026', leftX, PDF_MARGIN_MM + 4);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
+  doc.setFontSize(11);
   doc.text('UPT SD NEGERI 029 BENTENNA (NPSN: 40307113) - Format ARKAS', leftX, PDF_MARGIN_MM + 10);
   doc.line(leftX, PDF_MARGIN_MM + 13, rightX, PDF_MARGIN_MM + 13);
 
   doc.setFont('courier', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(11);
   const rows = [
     '15-03-2026 | BKU-005 | 03.03.01 | 5.1.02.01.0001 | Belanja Spidol & Penghapus Kelas | Toko ATK Cerdas | Rp 1.450.000',
     '18-03-2026 | BKU-006 | 06.07.01 | 5.1.02.02.0005 | Langganan Internet Fiber Maret | PT Telkom Edukasi | Rp 1.250.000',
@@ -2375,7 +2500,7 @@ export function generateSampleBkuPdf(): void {
   let y = PDF_MARGIN_MM + 22;
   for (const r of rows) {
     doc.text(r, leftX, y, { maxWidth: contentWidth });
-    y += 10;
+    y += 12;
   }
   doc.save('Contoh-BKU-ARKAS-2026.pdf');
 }
@@ -2393,12 +2518,12 @@ export function generateSampleRapbsPdf(): void {
   doc.setFontSize(12);
   doc.text('RAPBS / RKAS DANA BOS REGULER TAHUN ANGGARAN 2026', leftX, PDF_MARGIN_MM + 4);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
+  doc.setFontSize(11);
   doc.text('UPT SD NEGERI 029 BENTENNA (NPSN: 40307113)', leftX, PDF_MARGIN_MM + 10);
   doc.line(leftX, PDF_MARGIN_MM + 13, rightX, PDF_MARGIN_MM + 13);
 
   doc.setFont('courier', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(11);
   const rows = [
     '07.12.01 | 5.1.02.04.0001 | Ekstrakurikuler Pramuka & Seni | Pengadaan Perlengkapan Lomba Siswa | Rp 6.500.000',
     '04.06.01 | 5.1.02.01.0012 | Kebersihan & UKS Sekolah | Belanja Alat Kesehatan UKS & Disinfektan | Rp 4.200.000',
@@ -2406,7 +2531,7 @@ export function generateSampleRapbsPdf(): void {
   let y = PDF_MARGIN_MM + 22;
   for (const r of rows) {
     doc.text(r, leftX, y, { maxWidth: contentWidth });
-    y += 10;
+    y += 12;
   }
   doc.save('Contoh-RAPBS-2026.pdf');
 }

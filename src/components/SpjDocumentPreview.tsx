@@ -94,19 +94,13 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     compact = false,
     tall = false
   ) => (
-    <div className="flex flex-col items-center text-center text-black">
-      <p className={compact ? 'text-xs text-black' : 'text-[13px] text-black'}>
-        {title}
-      </p>
+    <div className="flex flex-col items-center text-center text-[11pt] text-black">
+      <p className="text-[11pt] text-black">{title}</p>
       <div className={tall ? 'my-2 h-14 w-44' : compact ? 'my-1 h-9 w-40' : 'my-2 h-16 w-44'} />
-      <p
-        className={`border-b border-black px-3 pb-0.5 font-semibold text-black ${
-          compact ? 'text-xs' : 'text-[13px]'
-        }`}
-      >
+      <p className="border-b border-black px-3 pb-0.5 text-[11pt] font-semibold text-black">
         {nama}
       </p>
-      <p className="mt-0.5 font-mono text-[11px] text-black">
+      <p className="mt-0.5 font-mono text-[11pt] text-black">
         {nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia'}
       </p>
     </div>
@@ -214,27 +208,27 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
       {/* Blok Metadata Kuitansi (Kiri Atas) */}
       <div
         className={`${
-          compact ? 'mt-2.5 text-xs leading-snug' : 'mt-6 text-sm leading-snug'
-        } w-full max-w-xs text-black`}
+          compact ? 'mt-2.5' : 'mt-6'
+        } w-full max-w-sm text-[11pt] leading-snug text-black`}
       >
-        <div className="grid grid-cols-[128px_10px_1fr] py-0.5">
+        <div className="grid grid-cols-[145px_10px_1fr] py-0.5">
           <span>Nomor</span>
           <span>:</span>
           <span className="font-mono">
             {extractKuitansiShortNumber(selectedSpj.nomorKuitansi, selectedSpj.noBuktiBku)}
           </span>
         </div>
-        <div className="grid grid-cols-[128px_10px_1fr] py-0.5">
+        <div className="grid grid-cols-[145px_10px_1fr] py-0.5">
           <span>Tahun Anggaran</span>
           <span>:</span>
           <span>{selectedSpj.sekolah.tahunAnggaran}</span>
         </div>
-        <div className="grid grid-cols-[128px_10px_1fr] py-0.5">
+        <div className="grid grid-cols-[145px_10px_1fr] py-0.5">
           <span>Nomor Bukti</span>
           <span>:</span>
           <span className="font-mono">{selectedSpj.noBuktiBku}</span>
         </div>
-        <div className="grid grid-cols-[128px_10px_1fr] py-0.5">
+        <div className="grid grid-cols-[145px_10px_1fr] py-0.5">
           <span>Kode Rekening</span>
           <span>:</span>
           <span className="font-mono">{selectedSpj.kodeRekening}</span>
@@ -245,24 +239,24 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
       {/* Rincian Pembayaran dengan Garis Putus-putus */}
       <div
         className={`${
-          compact ? 'mt-3 space-y-2 text-[12.5px] leading-snug' : 'mt-6 space-y-3.5 text-sm leading-relaxed'
-        } text-black`}
+          compact ? 'mt-3 space-y-2 leading-snug' : 'mt-6 space-y-3.5 leading-relaxed'
+        } text-[11pt] text-black`}
       >
-        <div className="grid grid-cols-[155px_12px_1fr] items-start">
+        <div className="grid grid-cols-[175px_12px_1fr] items-start">
           <span>Telah terima dari</span>
           <span>:</span>
           <div className="border-b border-dashed border-black pb-0.5">
             Bendahara BOS {selectedSpj.sekolah.namaSekolah}
           </div>
         </div>
-        <div className="grid grid-cols-[155px_12px_1fr] items-start">
+        <div className="grid grid-cols-[175px_12px_1fr] items-start">
           <span>Uang sejumlah</span>
           <span>:</span>
           <div className="border-b border-dashed border-black pb-0.5 font-bold italic">
             {selectedSpj.terbilang}
           </div>
         </div>
-        <div className="grid grid-cols-[155px_12px_1fr] items-start">
+        <div className="grid grid-cols-[175px_12px_1fr] items-start">
           <span>Untuk Pembayaran</span>
           <span>:</span>
           <div className="border-b border-dashed border-black pb-0.5">
@@ -272,7 +266,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
       </div>
 
       {/* Kotak Jajar Genjang Nominal Rupiah */}
-      <div className={`${compact ? 'mt-3 text-xs' : 'mt-6 text-sm'} flex items-center text-black`}>
+      <div className={`${compact ? 'mt-3' : 'mt-6'} flex items-center text-[11pt] text-black`}>
         <span className="w-[100px] shrink-0">Terbilang</span>
         <span className="w-[16px] shrink-0">:</span>
         <div
@@ -280,11 +274,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
             compact ? 'px-5 py-1' : 'px-7 py-1.5'
           }`}
         >
-          <span
-            className={`inline-block skew-x-12 font-bold italic tabular-nums text-black ${
-              compact ? 'text-[15px]' : 'text-lg'
-            }`}
-          >
+          <span className="inline-block skew-x-12 text-[11pt] font-bold italic tabular-nums text-black">
             {formatRupiahDot(selectedSpj.jumlahBruto)}
           </span>
         </div>
@@ -293,8 +283,8 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
       {/* Blok Tanda Tangan 3 Kolom */}
       <div
         className={`${
-          compact ? 'mt-4 gap-4 text-xs' : 'mt-10 gap-6 text-[13.5px]'
-        } grid grid-cols-1 text-black sm:grid-cols-3`}
+          compact ? 'mt-4 gap-4' : 'mt-10 gap-6'
+        } grid grid-cols-1 text-[11pt] text-black sm:grid-cols-3`}
       >
         <div className={compact ? 'sm:pt-3' : 'sm:pt-6'}>
           <p>Setuju bayar</p>
@@ -307,7 +297,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
           <p className="inline-block border-b border-black font-bold">
             {selectedSpj.sekolah.namaKepalaSekolah}
           </p>
-          <p className={`mt-0.5 ${compact ? 'text-[11px]' : 'text-xs'}`}>
+          <p className="mt-0.5 text-[11pt]">
             NIP. {selectedSpj.sekolah.nipKepalaSekolah}
           </p>
         </div>
@@ -324,7 +314,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
           <p className="inline-block border-b border-black font-bold">
             {selectedSpj.sekolah.namaBendahara}
           </p>
-          <p className={`mt-0.5 ${compact ? 'text-[11px]' : 'text-xs'}`}>
+          <p className="mt-0.5 text-[11pt]">
             NIP. {selectedSpj.sekolah.nipBendahara}
           </p>
         </div>
@@ -353,7 +343,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
           selectedSpj.pph23 +
           (selectedSpj.ppd || 0) >
           0 && (
-        <div className="mt-8 border-t border-black pt-3 font-mono text-xs text-black">
+        <div className="mt-8 border-t border-black pt-3 font-mono text-[11pt] text-black">
           <p>
             Potongan Pajak:{' '}
             {formatRupiah(
@@ -549,12 +539,12 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
             renderKuitansiBody(isCombined)}
 
           {activeDocTab === 'bast' && (
-            <div className="mt-6 space-y-5 text-[14px] text-black">
+            <div className="mt-6 space-y-5 text-[11pt] text-black">
               <div className="text-center">
                 <h3 className="text-lg font-bold tracking-wide text-black underline underline-offset-4">
                   BERITA ACARA SERAH TERIMA BARANG / JASA
                 </h3>
-                <p className="mt-1 font-mono text-[13px] text-black">
+                <p className="mt-1 font-mono text-[11pt] text-black">
                   Nomor: {selectedSpj.nomorBast}
                 </p>
               </div>
@@ -566,7 +556,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                 bawah ini:
               </p>
 
-              <div className="space-y-3 rounded-lg border border-black bg-neutral-50 p-4 text-[13px] text-black">
+              <div className="space-y-3 rounded-lg border border-black bg-neutral-50 p-4 text-[11pt] text-black">
                 <div>
                   <p className="font-semibold text-black">1. PIHAK PERTAMA (Yang Menyerahkan)</p>
                   <p className="text-black">
@@ -589,7 +579,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
               </p>
 
               <div className="overflow-x-auto">
-                <table className="w-full border-collapse border border-black text-[13px] text-black">
+                <table className="w-full border-collapse border border-black text-[11pt] text-black">
                   <thead className="bg-neutral-100 text-black">
                     <tr>
                       <th className="border border-black px-2.5 py-2.5 text-center">No</th>
@@ -658,20 +648,20 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
           )}
 
           {activeDocTab === 'nota_pesanan' && (
-            <div className="mt-6 space-y-5 text-[14px] text-black">
+            <div className="mt-6 space-y-5 text-[11pt] text-black">
               <div className="text-center">
                 <h3 className="text-lg font-bold tracking-wide text-black underline underline-offset-4">
                   NOTA PESANAN BARANG / JASA
                 </h3>
-                <p className="mt-1 font-mono text-[13px] text-black">
+                <p className="mt-1 font-mono text-[11pt] text-black">
                   Nomor: {selectedSpj.nomorNotaPesanan}
                 </p>
               </div>
 
-              <div className="flex flex-wrap justify-between gap-4 text-[13px] text-black">
+              <div className="flex flex-wrap justify-between gap-4 text-[11pt] text-black">
                 <div>
                   <p className="text-black">Kepada Yth.</p>
-                  <p className="text-sm font-semibold text-black">{selectedSpj.penerima}</p>
+                  <p className="font-semibold text-black">{selectedSpj.penerima}</p>
                   <p className="text-black">{selectedSpj.alamatPenerima}</p>
                 </div>
                 <div className="text-right">
@@ -691,7 +681,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
               </p>
 
               <div className="overflow-x-auto">
-                <table className="w-full border-collapse border border-black text-[13px] text-black">
+                <table className="w-full border-collapse border border-black text-[11pt] text-black">
                   <thead className="bg-neutral-100 text-black">
                     <tr>
                       <th className="border border-black px-2.5 py-2.5 text-center">No</th>
@@ -721,7 +711,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                 </table>
               </div>
 
-              <p className="text-[13px] text-black">
+              <p className="text-[11pt] text-black">
                 Pembayaran dilakukan secara non-tunai/tunai setelah barang/jasa diterima dalam kondisi baik dan lengkap sesuai BAST.
               </p>
 
@@ -742,10 +732,10 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
 
           {(activeDocTab === 'faktur' || activeDocTab === 'kuitansi_faktur') && (
             <div
-              className={`text-black ${
+              className={`text-[11pt] text-black ${
                 isCombined
-                  ? 'mt-5 space-y-3.5 border-t-2 border-black pt-4 text-[12.5px]'
-                  : 'space-y-5 text-[14px]'
+                  ? 'mt-5 space-y-3.5 border-t-2 border-black pt-4'
+                  : 'space-y-5'
               }`}
             >
               {/* Switcher Format Faktur (tidak tercetak saat print PDF) */}
@@ -794,26 +784,26 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                   const totalNetto = Math.max(0, totalBruto - totalPph21);
 
                   return (
-                    <div className="mt-5 space-y-5 text-black">
+                    <div className="mt-5 space-y-5 text-[11pt] text-black">
                       <div className="text-center">
                         <h3 className="text-lg font-bold tracking-wide text-black uppercase underline underline-offset-4">
                           DAFTAR PENERIMAAN HONORARIUM
                         </h3>
-                        <p className="mt-1 font-mono text-[13px] text-black">
+                        <p className="mt-1 font-mono text-[11pt] text-black">
                           Nomor: {resolveNomorFaktur(selectedSpj)} · No. Bukti BKU:{' '}
                           {selectedSpj.noBuktiBku}
                         </p>
                       </div>
 
-                      <div className="space-y-1 rounded-lg border border-black bg-neutral-50 p-3.5 text-[13px] text-black">
-                        <div className="grid grid-cols-[145px_10px_1fr]">
+                      <div className="space-y-1 rounded-lg border border-black bg-neutral-50 p-3.5 text-[11pt] text-black">
+                        <div className="grid grid-cols-[175px_10px_1fr]">
                           <span className="text-black">Kegiatan / Uraian</span>
                           <span>:</span>
                           <span className="font-semibold text-black">
                             {selectedSpj.uraianKegiatan}
                           </span>
                         </div>
-                        <div className="grid grid-cols-[145px_10px_1fr]">
+                        <div className="grid grid-cols-[175px_10px_1fr]">
                           <span className="text-black">Kode Keg. / Rek.</span>
                           <span>:</span>
                           <span className="font-mono text-black">
@@ -821,7 +811,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                             {selectedSpj.sekolah.tahunAnggaran})
                           </span>
                         </div>
-                        <div className="grid grid-cols-[145px_10px_1fr]">
+                        <div className="grid grid-cols-[175px_10px_1fr]">
                           <span className="text-black">Tanggal Pembayaran</span>
                           <span>:</span>
                           <span className="font-medium text-black">
@@ -831,7 +821,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       </div>
 
                       <div className="overflow-x-auto">
-                        <table className="w-full border-collapse border border-black text-[13px] text-black">
+                        <table className="w-full border-collapse border border-black text-[11pt] text-black">
                           <thead className="bg-neutral-100 text-black">
                             <tr>
                               <th className="border border-black px-2 py-2.5 text-center">No</th>
@@ -875,7 +865,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                   <td className="border border-black px-2.5 py-2.5 text-black">
                                     <p>{it.jabatanPeran?.trim() || '-'}</p>
                                     {it.spesifikasi && it.spesifikasi !== '-' && (
-                                      <p className="text-xs text-black">{it.spesifikasi}</p>
+                                      <p className="text-[11pt] text-black">{it.spesifikasi}</p>
                                     )}
                                   </td>
                                   <td className="border border-black px-2 py-2.5 text-center tabular-nums whitespace-nowrap">
@@ -893,7 +883,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                   <td className="border border-black px-2.5 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-black">
                                     {formatRupiah(rowNetto)}
                                   </td>
-                                  <td className="border border-black px-2.5 py-2.5 align-bottom font-mono text-xs text-black">
+                                  <td className="border border-black px-2.5 py-2.5 align-bottom font-mono text-[11pt] text-black">
                                     <div
                                       className={`flex ${
                                         idx % 2 === 0 ? 'justify-start' : 'justify-end'
@@ -929,11 +919,11 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         </table>
                       </div>
 
-                      <div className="space-y-1 text-[13px] text-black">
+                      <div className="space-y-1 text-[11pt] text-black">
                         <p className="italic text-black">
                           <strong>Terbilang:</strong> {terbilang(totalBruto)}
                         </p>
-                        <p className="text-xs text-black">
+                        <p className="text-[11pt] text-black">
                           Total Diterima Bersih (Netto):{' '}
                           <strong className="font-mono text-black">
                             {formatRupiah(totalNetto)}
@@ -979,26 +969,26 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                   const totalSppd = itemSum > 0 ? itemSum : selectedSpj.jumlahBruto;
 
                   return (
-                    <div className="mt-5 space-y-5 text-black">
+                    <div className="mt-5 space-y-5 text-[11pt] text-black">
                       <div className="text-center">
                         <h3 className="text-lg font-bold tracking-wide text-black uppercase underline underline-offset-4">
                           DAFTAR PENERIMAAN BIAYA PERJALANAN DINAS (SPPD)
                         </h3>
-                        <p className="mt-1 font-mono text-[13px] text-black">
+                        <p className="mt-1 font-mono text-[11pt] text-black">
                           Nomor: {resolveNomorFaktur(selectedSpj)} · No. Bukti BKU:{' '}
                           {selectedSpj.noBuktiBku}
                         </p>
                       </div>
 
-                      <div className="space-y-1 rounded-lg border border-black bg-neutral-50 p-3.5 text-[13px] text-black">
-                        <div className="grid grid-cols-[145px_10px_1fr]">
+                      <div className="space-y-1 rounded-lg border border-black bg-neutral-50 p-3.5 text-[11pt] text-black">
+                        <div className="grid grid-cols-[175px_10px_1fr]">
                           <span className="text-black">Keperluan / Tugas</span>
                           <span>:</span>
                           <span className="font-semibold text-black">
                             {selectedSpj.uraianKegiatan}
                           </span>
                         </div>
-                        <div className="grid grid-cols-[145px_10px_1fr]">
+                        <div className="grid grid-cols-[175px_10px_1fr]">
                           <span className="text-black">Kode Keg. / Rek.</span>
                           <span>:</span>
                           <span className="font-mono text-black">
@@ -1006,7 +996,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                             {selectedSpj.sekolah.tahunAnggaran})
                           </span>
                         </div>
-                        <div className="grid grid-cols-[145px_10px_1fr]">
+                        <div className="grid grid-cols-[175px_10px_1fr]">
                           <span className="text-black">Tanggal Pembayaran</span>
                           <span>:</span>
                           <span className="font-medium text-black">
@@ -1016,7 +1006,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       </div>
 
                       <div className="overflow-x-auto">
-                        <table className="w-full border-collapse border border-black text-[13px] text-black">
+                        <table className="w-full border-collapse border border-black text-[11pt] text-black">
                           <thead className="bg-neutral-100 text-black">
                             <tr>
                               <th className="border border-black px-2 py-2.5 text-center">No</th>
@@ -1051,7 +1041,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                     {it.namaBarang || selectedSpj.penerima}
                                   </p>
                                   {it.nipGolongan && (
-                                    <p className="font-mono text-xs text-black">
+                                    <p className="font-mono text-[11pt] text-black">
                                       NIP/Gol: {it.nipGolongan}
                                     </p>
                                   )}
@@ -1061,7 +1051,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                     {it.tujuanTanggal?.trim() || selectedSpj.uraianKegiatan}
                                   </p>
                                   {it.spesifikasi && it.spesifikasi !== '-' && (
-                                    <p className="text-xs text-black">{it.spesifikasi}</p>
+                                    <p className="text-[11pt] text-black">{it.spesifikasi}</p>
                                   )}
                                 </td>
                                 <td className="border border-black px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap">
@@ -1073,7 +1063,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                                 <td className="border border-black px-3 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-black">
                                   {formatRupiah(it.jumlah)}
                                 </td>
-                                <td className="border border-black px-2.5 py-2.5 align-bottom font-mono text-xs text-black">
+                                <td className="border border-black px-2.5 py-2.5 align-bottom font-mono text-[11pt] text-black">
                                   <div
                                     className={`flex ${
                                       idx % 2 === 0 ? 'justify-start' : 'justify-end'
@@ -1102,11 +1092,11 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         </table>
                       </div>
 
-                      <div className="space-y-1 text-[13px] text-black">
+                      <div className="space-y-1 text-[11pt] text-black">
                         <p className="italic text-black">
                           <strong>Terbilang:</strong> {terbilang(totalSppd)}
                         </p>
-                        <p className="text-xs text-black">
+                        <p className="text-[11pt] text-black">
                           Biaya perjalanan dinas telah dibayarkan sesuai bukti pengeluaran riil / surat tugas (bebas potongan pajak).
                         </p>
                       </div>
@@ -1138,18 +1128,18 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
               {effectiveFakturFormat === 'faktur_belanja' && (
                 <>
                   {/* Header Rekanan / Toko & Nomor Faktur */}
-                  <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-black pb-4 text-black">
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-black pb-4 text-[11pt] text-black">
                     <div>
-                      <p className="text-[11px] font-bold tracking-widest uppercase text-black">
+                      <p className="text-[11pt] font-bold tracking-widest uppercase text-black">
                         Penyedia Barang / Jasa
                       </p>
-                      <h3 className="mt-0.5 text-lg font-extrabold tracking-tight text-black uppercase">
+                      <h3 className="mt-0.5 text-[11pt] font-extrabold tracking-tight text-black uppercase">
                         {selectedSpj.penerima}
                       </h3>
-                      <p className="mt-0.5 text-[13px] text-black">
+                      <p className="mt-0.5 text-[11pt] text-black">
                         {selectedSpj.alamatPenerima}
                       </p>
-                      <p className="mt-0.5 font-mono text-xs text-black">
+                      <p className="mt-0.5 font-mono text-[11pt] text-black">
                         NPWP:{' '}
                         {selectedSpj.npwpPenerima && selectedSpj.npwpPenerima !== '-'
                           ? selectedSpj.npwpPenerima
@@ -1161,7 +1151,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       <h4 className="text-xl font-extrabold tracking-wider text-black uppercase">
                         FAKTUR BELANJA
                       </h4>
-                      <div className="mt-1.5 space-y-0.5 text-[12.5px] text-black">
+                      <div className="mt-1.5 space-y-0.5 text-[11pt] text-black">
                         <p>
                           No. Faktur:{' '}
                           <span className="font-mono font-semibold text-black">
@@ -1189,9 +1179,9 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                   </div>
 
                   {/* Blok Kepada Yth. & Info Kegiatan */}
-                  <div className="grid grid-cols-1 gap-4 rounded-lg border border-black bg-neutral-50 p-4 text-[12.5px] text-black sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 rounded-lg border border-black bg-neutral-50 p-4 text-[11pt] text-black sm:grid-cols-2">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-black">
+                      <p className="text-[11pt] font-semibold uppercase tracking-wide text-black">
                         Kepada Yth.
                       </p>
                       <p className="mt-0.5 font-bold text-black">
@@ -1201,18 +1191,18 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         {selectedSpj.sekolah.alamat}
                         {selectedSpj.sekolah.kabupaten ? `, ${selectedSpj.sekolah.kabupaten}` : ''}
                       </p>
-                      <p className="mt-0.5 font-mono text-xs text-black">
+                      <p className="mt-0.5 font-mono text-[11pt] text-black">
                         NPSN: {selectedSpj.sekolah.npsn} · TA {selectedSpj.sekolah.tahunAnggaran}
                       </p>
                     </div>
                     <div className="sm:text-right">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-black">
+                      <p className="text-[11pt] font-semibold uppercase tracking-wide text-black">
                         Keperluan / Uraian Transaksi
                       </p>
                       <p className="mt-0.5 font-medium text-black">
                         {selectedSpj.uraianKegiatan}
                       </p>
-                      <p className="mt-1 font-mono text-xs text-black">
+                      <p className="mt-1 font-mono text-[11pt] text-black">
                         Keg: {selectedSpj.kodeKegiatan} · Rek: {selectedSpj.kodeRekening}
                       </p>
                     </div>
@@ -1220,11 +1210,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
 
                   {/* Tabel Rincian Belanja Barang / Transaksi */}
                   <div className="overflow-x-auto">
-                    <table
-                      className={`w-full border-collapse border border-black text-black ${
-                        isCombined ? 'text-[12.5px]' : 'text-[13px]'
-                      }`}
-                    >
+                    <table className="w-full border-collapse border border-black text-[11pt] text-black">
                       <thead className="bg-neutral-100 text-black">
                         <tr>
                           <th className="border border-black px-2.5 py-2.5 text-center">No</th>
@@ -1282,17 +1268,17 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                   </div>
 
                   {/* Ringkasan Total, Pajak & Terbilang */}
-                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start text-black">
-                    <div className="max-w-md space-y-1 text-[13px]">
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start text-[11pt] text-black">
+                    <div className="max-w-md space-y-1 text-[11pt]">
                       <p className="italic text-black">
                         <strong>Terbilang:</strong> {selectedSpj.terbilang}
                       </p>
-                      <p className="text-xs text-black">
+                      <p className="text-[11pt] text-black">
                         Barang/jasa sebagaimana tercantum pada faktur ini telah diserahkan sesuai pesanan.
                       </p>
                     </div>
 
-                    <div className="w-full max-w-xs space-y-1.5 rounded-lg border border-black bg-neutral-50 p-3 text-[12.5px] text-black">
+                    <div className="w-full max-w-xs space-y-1.5 rounded-lg border border-black bg-neutral-50 p-3 text-[11pt] text-black">
                       <div className="flex items-center justify-between">
                         <span className="text-black">Subtotal / Nilai Bruto</span>
                         <span className="font-mono font-semibold tabular-nums text-black">
@@ -1364,7 +1350,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                             ? 'Total Dibayar (Netto)'
                             : 'Total Tagihan Faktur'}
                         </span>
-                        <span className="font-mono text-sm tabular-nums text-black">
+                        <span className="font-mono text-[11pt] tabular-nums text-black">
                           {formatRupiah(
                             selectedSpj.jumlahNetto !== selectedSpj.jumlahBruto
                               ? selectedSpj.jumlahNetto
