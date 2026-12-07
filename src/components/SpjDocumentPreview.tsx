@@ -692,10 +692,9 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                   <thead className="bg-slate-100 text-slate-900">
                     <tr>
                       <th className="border border-slate-300 px-2.5 py-2 text-center">No</th>
-                      <th className="border border-slate-300 px-3 py-2 text-left">Nama Barang / Jasa</th>
+                      <th className="border border-slate-300 px-3 py-2 text-left">Nama Barang/Jasa</th>
                       <th className="border border-slate-300 px-3 py-2 text-left">Spesifikasi</th>
-                      <th className="border border-slate-300 px-2.5 py-2 text-center">Vol</th>
-                      <th className="border border-slate-300 px-3 py-2 text-right">Jumlah</th>
+                      <th className="border border-slate-300 px-3 py-2 text-center">Jumlah</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -710,30 +709,17 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         <td className="border border-slate-300 px-3 py-2 text-slate-600">
                           {it.spesifikasi}
                         </td>
-                        <td className="border border-slate-300 px-2.5 py-2 text-center tabular-nums">
+                        <td className="border border-slate-300 px-3 py-2 text-center font-medium tabular-nums">
                           {it.volume} {it.satuan}
-                        </td>
-                        <td className="border border-slate-300 px-3 py-2 text-right font-mono tabular-nums">
-                          {formatRupiah(it.jumlah)}
                         </td>
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot>
-                    <tr className="bg-slate-50 font-semibold">
-                      <td colSpan={4} className="border border-slate-300 px-3 py-2 text-right">
-                        TOTAL PESANAN
-                      </td>
-                      <td className="border border-slate-300 px-3 py-2 text-right font-mono tabular-nums">
-                        {formatRupiah(selectedSpj.jumlahBruto)}
-                      </td>
-                    </tr>
-                  </tfoot>
                 </table>
               </div>
 
-              <p className="text-xs italic text-slate-600">
-                Terbilang: {selectedSpj.terbilang}
+              <p className="text-xs text-slate-600">
+                Pembayaran dilakukan secara non-tunai/tunai setelah barang/jasa diterima dalam kondisi baik dan lengkap sesuai BAST.
               </p>
 
               <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">

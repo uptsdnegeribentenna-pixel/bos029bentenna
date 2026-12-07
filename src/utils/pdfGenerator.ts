@@ -134,10 +134,9 @@ function drawItemsTable(
   const cols = isNotaPesanan
     ? [
         { label: 'No', x: leftX, w: 8, align: 'center' as const },
-        { label: 'Nama Barang / Jasa', x: leftX + 8, w: 66.2, align: 'left' as const },
-        { label: 'Spesifikasi', x: leftX + 74.2, w: 38, align: 'left' as const },
-        { label: 'Vol', x: leftX + 112.2, w: 20, align: 'center' as const },
-        { label: 'Jumlah', x: leftX + 132.2, w: 27, align: 'right' as const },
+        { label: 'Nama Barang/Jasa', x: leftX + 8, w: 72.2, align: 'left' as const },
+        { label: 'Spesifikasi', x: leftX + 80.2, w: 49, align: 'left' as const },
+        { label: 'Jumlah', x: leftX + 129.2, w: 30, align: 'center' as const },
       ]
     : [
         { label: 'No', x: leftX, w: 8, align: 'center' as const },
@@ -175,8 +174,8 @@ function drawItemsTable(
   spj.items.forEach((item, index) => {
     const nameLines = doc.splitTextToSize(item.namaBarang, cols[1].w - 4) as string[];
     const specLines = doc.splitTextToSize(item.spesifikasi || '-', cols[2].w - 4) as string[];
-    const volLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 2) as string[];
-    const rowLines = Math.max(nameLines.length, specLines.length, volLines.length, 1);
+    const qtyLines = doc.splitTextToSize(`${item.volume} ${item.satuan}`, cols[3].w - 2) as string[];
+    const rowLines = Math.max(nameLines.length, specLines.length, qtyLines.length, 1);
     const rowHeight = Math.max(8, rowLines * 4.0 + 3);
 
     if (y + rowHeight > maxContentBottomY) {
@@ -201,16 +200,18 @@ function drawItemsTable(
     doc.setTextColor(71, 85, 105);
     doc.text(specLines, cols[2].x + 2, y + 4.8);
     doc.setTextColor(15, 23, 42);
-    doc.text(volLines, cols[3].x + cols[3].w / 2, y + 4.8, { align: 'center' });
-    if (isNotaPesanan) {
-      doc.text(formatRupiah(item.jumlah), cols[4].x + cols[4].w - 2, y + 5, { align: 'right' });
-    } else {
+    doc.text(qtyLines, cols[3].x + cols[3].w / 2, y + 4.8, { align: 'center' });
+    if (!isNotaPesanan) {
       doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 2, y + 5, { align: 'right' });
       doc.text(formatRupiah(item.jumlah), cols[5].x + cols[5].w - 2, y + 5, { align: 'right' });
     }
 
     y += rowHeight;
   });
+
+  if (isNotaPesanan) {
+    return y + 7;
+  }
 
   if (y + 8 > maxContentBottomY) {
     doc.addPage('a4', 'portrait');
@@ -223,13 +224,8 @@ function drawItemsTable(
   doc.rect(leftX, y, contentWidth, 8, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.8);
-  if (isNotaPesanan) {
-    doc.text('TOTAL PESANAN', cols[3].x + cols[3].w - 2, y + 5.3, { align: 'right' });
-    doc.text(formatRupiah(spj.jumlahBruto), cols[4].x + cols[4].w - 2, y + 5.3, { align: 'right' });
-  } else {
-    doc.text('TOTAL NILAI TRANSAKSI', cols[4].x + cols[4].w - 2, y + 5.3, { align: 'right' });
-    doc.text(formatRupiah(spj.jumlahBruto), cols[5].x + cols[5].w - 2, y + 5.3, { align: 'right' });
-  }
+  doc.text('TOTAL NILAI TRANSAKSI', cols[4].x + cols[4].w - 2, y + 5.3, { align: 'right' });
+  doc.text(formatRupiah(spj.jumlahBruto), cols[5].x + cols[5].w - 2, y + 5.3, { align: 'right' });
 
   return y + 11;
 }
@@ -304,11 +300,8 @@ async function renderNotaPesananPage(doc: jsPDF, spj: SpjDocumentPackage) {
   y += 9.5;
   y = drawItemsTable(doc, spj, y, 'nota_pesanan');
 
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(8.3);
-  doc.text(`Terbilang: ${spj.terbilang}`, leftX, y, { maxWidth: contentWidth });
-  y += 7;
   doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.3);
   doc.text(
     'Pembayaran dilakukan secara non-tunai/tunai setelah barang/jasa diterima dalam kondisi baik dan lengkap sesuai BAST.',
     leftX,
