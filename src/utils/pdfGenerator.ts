@@ -1225,11 +1225,14 @@ async function renderFakturSppdPage(doc: jsPDF, spj: SpjDocumentPackage) {
   );
 }
 
-async function drawKopSuratCompact(doc: jsPDF, spj: SpjDocumentPackage): Promise<number> {
+async function drawKopSuratCompact(
+  doc: jsPDF,
+  spj: SpjDocumentPackage,
+  topY = 18
+): Promise<number> {
   const pageWidth = doc.internal.pageSize.getWidth();
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_MM;
-  const topY = PDF_MARGIN_MM;
   const s = spj.sekolah;
   const [kopLine1, kopLine2] = splitKopDinasLines(s);
 
@@ -1300,21 +1303,21 @@ function drawSignatureBlockCompact(
   nip: string
 ) {
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.4);
+  doc.setFontSize(7.6);
   doc.setTextColor(15, 23, 42);
   doc.text(title, x + width / 2, y, { align: 'center' });
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.4);
+  doc.setFontSize(7.6);
   doc.setTextColor(15, 23, 42);
-  doc.text(name, x + width / 2, y + 14.5, { align: 'center', maxWidth: width - 2 });
-  doc.setLineWidth(0.2);
-  doc.line(x + 4, y + 15.4, x + width - 4, y + 15.4);
+  doc.text(name, x + width / 2, y + 21.5, { align: 'center', maxWidth: width - 2 });
+  doc.setLineWidth(0.25);
+  doc.line(x + 4, y + 22.5, x + width - 4, y + 22.5);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.6);
+  doc.setFontSize(6.8);
   doc.setTextColor(71, 85, 105);
-  doc.text(nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia', x + width / 2, y + 18.8, {
+  doc.text(nip && nip !== '-' ? `NIP. ${nip}` : 'Rekanan / Penyedia', x + width / 2, y + 26.2, {
     align: 'center',
   });
 }
@@ -1329,13 +1332,13 @@ async function renderKuitansiFakturSinglePage(
   const leftX = PDF_MARGIN_MM;
   const rightX = pageWidth - PDF_MARGIN_MM;
   const contentWidth = rightX - leftX; // 159.2 mm
-  const maxBottomY = pageHeight - PDF_MARGIN_MM; // 271.6 mm
+  const maxBottomY = pageHeight - 15; // 282 mm agar muat tanda tangan penuh 1 lembar
   const s = spj.sekolah;
 
   // =========================================================
   // BAGIAN ATAS: KUITANSI (dengan Kop Surat ringkas)
   // =========================================================
-  let y = await drawKopSuratCompact(doc, spj);
+  let y = await drawKopSuratCompact(doc, spj, 18);
 
   // Garis tipis pemisah di atas judul KUITANSI
   doc.setDrawColor(15, 23, 42);
@@ -1637,7 +1640,7 @@ async function renderKuitansiFakturSinglePage(
     );
 
     y += 7;
-    if (y + 20 > maxBottomY) {
+    if (y + 27 > maxBottomY) {
       doc.addPage('a4', 'portrait');
       y = PDF_MARGIN_MM + 4;
     }
@@ -1798,7 +1801,7 @@ async function renderKuitansiFakturSinglePage(
     doc.text(`Terbilang: ${terbilang(totalSppd)}`, leftX, y, { maxWidth: contentWidth });
 
     y += 7;
-    if (y + 20 > maxBottomY) {
+    if (y + 27 > maxBottomY) {
       doc.addPage('a4', 'portrait');
       y = PDF_MARGIN_MM + 4;
     }
@@ -2086,8 +2089,8 @@ async function renderKuitansiFakturSinglePage(
     align: 'right',
   });
 
-  y += Math.max(summaryH, 14) + 5;
-  if (y + 20 > maxBottomY) {
+  y += Math.max(summaryH, 14) + 7;
+  if (y + 27 > maxBottomY) {
     doc.addPage('a4', 'portrait');
     y = PDF_MARGIN_MM + 4;
   }

@@ -91,13 +91,14 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     title: string,
     nama: string,
     nip: string,
-    compact = false
+    compact = false,
+    tall = false
   ) => (
     <div className="flex flex-col items-center text-center">
       <p className={compact ? 'text-[11px] text-slate-700' : 'text-xs text-slate-700'}>
         {title}
       </p>
-      <div className={compact ? 'my-1 h-9 w-36' : 'my-2 h-16 w-40'} />
+      <div className={tall ? 'my-2 h-14 w-40' : compact ? 'my-1 h-9 w-36' : 'my-2 h-16 w-40'} />
       <p
         className={`border-b border-slate-800 px-3 pb-0.5 font-semibold text-slate-900 ${
           compact ? 'text-[11px]' : 'text-xs'
@@ -1374,12 +1375,14 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                       'Penerima / Bendahara BOSP,',
                       selectedSpj.sekolah.namaBendahara,
                       selectedSpj.sekolah.nipBendahara,
+                      isCombined,
                       isCombined
                     )}
                     {renderSignatureSlot(
                       'Hormat Kami / Penyedia,',
                       selectedSpj.penerima,
                       '-',
+                      isCombined,
                       isCombined
                     )}
                   </div>

@@ -1136,6 +1136,23 @@ test('Nota Pesanan PDF and combined Kuitansi + Faktur PDF build cleanly on a sin
   });
   assert.equal(combinedSppd.fileName, `KUITANSI-DAFTAR-SPPD-${safeCode}.pdf`);
   assert.equal(combinedSppd.doc.getNumberOfPages(), 1);
+
+  const manyItemsSpj = {
+    ...baseSpj,
+    items: Array.from({ length: 8 }, (_, idx) => ({
+      ...baseSpj.items[0],
+      id: `item-${idx + 1}`,
+      namaBarang: `Barang Belanja Operasional Sekolah Item ke-${idx + 1} dengan spesifikasi lengkap`,
+      spesifikasi: `Spesifikasi teknis standar paket ${idx + 1}`,
+    })),
+  };
+  const overflowCombined = await buildSpjPdf(manyItemsSpj, 'kuitansi_faktur', {
+    fakturFormat: 'faktur_belanja',
+  });
+  assert.ok(
+    overflowCombined.doc.getNumberOfPages() >= 2,
+    'Combined Kuitansi + Faktur should spill cleanly to page 2+ when items exceed single sheet'
+  );
 });
 
 
