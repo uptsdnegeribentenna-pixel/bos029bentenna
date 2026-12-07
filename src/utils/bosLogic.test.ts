@@ -1106,7 +1106,7 @@ test('Manual PPh and PPD tax inputs auto-sum accurately, persist across edits, a
   assert.equal(switchedAuto.transaction?.jumlahNetto, 2955000);
 });
 
-test('Nota Pesanan PDF and combined Kuitansi + Faktur PDF build cleanly', async () => {
+test('Nota Pesanan PDF and combined Kuitansi + Faktur PDF build cleanly on a single sheet', async () => {
   const { createInitialAppState } = await import('../data/seedData');
   const { buildSpjPdf } = await import('./pdfGenerator');
 
@@ -1122,14 +1122,20 @@ test('Nota Pesanan PDF and combined Kuitansi + Faktur PDF build cleanly', async 
     fakturFormat: 'faktur_belanja',
   });
   assert.equal(combinedRes.fileName, `KUITANSI-FAKTUR-${safeCode}.pdf`);
-  assert.ok(combinedRes.doc.getNumberOfPages() >= 2);
+  assert.equal(combinedRes.doc.getNumberOfPages(), 1);
   assert.ok(combinedRes.base64.length > 500);
 
   const combinedHonor = await buildSpjPdf(baseSpj, 'kuitansi_faktur', {
     fakturFormat: 'honorarium',
   });
   assert.equal(combinedHonor.fileName, `KUITANSI-DAFTAR-HONORARIUM-${safeCode}.pdf`);
-  assert.ok(combinedHonor.doc.getNumberOfPages() >= 2);
+  assert.equal(combinedHonor.doc.getNumberOfPages(), 1);
+
+  const combinedSppd = await buildSpjPdf(baseSpj, 'kuitansi_faktur', {
+    fakturFormat: 'sppd',
+  });
+  assert.equal(combinedSppd.fileName, `KUITANSI-DAFTAR-SPPD-${safeCode}.pdf`);
+  assert.equal(combinedSppd.doc.getNumberOfPages(), 1);
 });
 
 

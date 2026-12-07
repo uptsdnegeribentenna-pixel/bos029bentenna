@@ -55,6 +55,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
   const effectiveFakturFormat: FakturFormat = selectedSpj
     ? fakturFormatOverride || resolveFakturFormat(selectedSpj)
     : 'faktur_belanja';
+  const isCombined = activeDocTab === 'kuitansi_faktur';
 
   const handleDownloadPdf = async (kind: SpjDocType) => {
     if (!selectedSpj) return;
@@ -86,11 +87,22 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     );
   }
 
-  const renderSignatureSlot = (title: string, nama: string, nip: string) => (
+  const renderSignatureSlot = (
+    title: string,
+    nama: string,
+    nip: string,
+    compact = false
+  ) => (
     <div className="flex flex-col items-center text-center">
-      <p className="text-xs text-slate-700">{title}</p>
-      <div className="my-2 h-16 w-40" />
-      <p className="border-b border-slate-800 px-3 pb-0.5 text-xs font-semibold text-slate-900">
+      <p className={compact ? 'text-[11px] text-slate-700' : 'text-xs text-slate-700'}>
+        {title}
+      </p>
+      <div className={compact ? 'my-1 h-9 w-36' : 'my-2 h-16 w-40'} />
+      <p
+        className={`border-b border-slate-800 px-3 pb-0.5 font-semibold text-slate-900 ${
+          compact ? 'text-[11px]' : 'text-xs'
+        }`}
+      >
         {nama}
       </p>
       <p className="mt-0.5 font-mono text-[10px] text-slate-500">
@@ -99,7 +111,7 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
     </div>
   );
 
-  const renderKopSuratHeader = () => {
+  const renderKopSuratHeader = (compact = false) => {
     const [kopLine1, kopLine2] = splitKopDinasLines(selectedSpj.sekolah);
     const s = selectedSpj.sekolah;
     const addrLine1 = [
@@ -117,142 +129,189 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
       .join(', ');
     return (
       <header className="pb-1 text-slate-950">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center">
+        <div className="flex items-center justify-between gap-3">
+          <div
+            className={`flex shrink-0 items-center justify-center ${
+              compact ? 'h-12 w-12' : 'h-16 w-16'
+            }`}
+          >
             {s.logoKiri && (
               <img
                 src={s.logoKiri}
                 alt="Logo Pemerintah Daerah"
-                className="max-h-16 max-w-16 object-contain"
+                className={`${compact ? 'max-h-12 max-w-12' : 'max-h-16 max-w-16'} object-contain`}
               />
             )}
           </div>
           <div className="flex-1 text-center leading-tight">
-            <p className="text-[13px] font-medium tracking-wide uppercase">
+            <p
+              className={`${
+                compact ? 'text-[11px]' : 'text-[13px]'
+              } font-medium tracking-wide uppercase`}
+            >
               {kopLine1}
             </p>
-            <p className="text-[13px] font-medium tracking-wide uppercase">
+            <p
+              className={`${
+                compact ? 'text-[11px]' : 'text-[13px]'
+              } font-medium tracking-wide uppercase`}
+            >
               {kopLine2}
             </p>
-            <h2 className="mt-0.5 text-lg font-extrabold tracking-tight uppercase">
+            <h2
+              className={`mt-0.5 font-extrabold tracking-tight uppercase ${
+                compact ? 'text-sm' : 'text-lg'
+              }`}
+            >
               {s.namaSekolah}
             </h2>
             {addrLine1 && (
-              <p className="mt-0.5 text-[11px] text-slate-800">
+              <p className={`mt-0.5 text-slate-800 ${compact ? 'text-[10px]' : 'text-[11px]'}`}>
                 Alamat : {addrLine1}
               </p>
             )}
             {addrLine2 && (
-              <p className="text-[11px] text-slate-800">{addrLine2}</p>
+              <p className={`text-slate-800 ${compact ? 'text-[10px]' : 'text-[11px]'}`}>
+                {addrLine2}
+              </p>
             )}
           </div>
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center">
+          <div
+            className={`flex shrink-0 items-center justify-center ${
+              compact ? 'h-12 w-12' : 'h-16 w-16'
+            }`}
+          >
             {s.logoKanan && (
               <img
                 src={s.logoKanan}
                 alt="Logo Sekolah"
-                className="max-h-16 max-w-16 object-contain"
+                className={`${compact ? 'max-h-12 max-w-12' : 'max-h-16 max-w-16'} object-contain`}
               />
             )}
           </div>
         </div>
-        <div className="mt-2.5 border-t-[2.5px] border-slate-950 pt-[2px]">
+        <div className={`${compact ? 'mt-1.5' : 'mt-2.5'} border-t-[2.5px] border-slate-950 pt-[2px]`}>
           <div className="border-t border-slate-950" />
         </div>
       </header>
     );
   };
 
-  const renderKuitansiBody = () => (
-    <div className="mt-6 text-slate-950">
+  const renderKuitansiBody = (compact = false) => (
+    <div className={`${compact ? 'mt-2' : 'mt-6'} text-slate-950`}>
+      {compact && <div className="mb-2 border-t border-slate-900" />}
       <div className="text-center">
-        <h3 className="text-lg font-bold tracking-[0.28em] text-slate-950">
+        <h3
+          className={`font-bold tracking-[0.28em] text-slate-950 ${
+            compact ? 'text-sm' : 'text-lg'
+          }`}
+        >
           KUITANSI
         </h3>
       </div>
 
       {/* Blok Metadata Kuitansi (Kiri Atas) */}
-      <div className="mt-6 w-full max-w-xs text-[13px] leading-snug">
-        <div className="grid grid-cols-[132px_12px_1fr] py-0.5">
+      <div
+        className={`${
+          compact ? 'mt-2.5 text-[11px] leading-tight' : 'mt-6 text-[13px] leading-snug'
+        } w-full max-w-xs`}
+      >
+        <div className="grid grid-cols-[120px_10px_1fr] py-0.5">
           <span>Nomor</span>
           <span>:</span>
           <span className="font-mono">
             {extractKuitansiShortNumber(selectedSpj.nomorKuitansi, selectedSpj.noBuktiBku)}
           </span>
         </div>
-        <div className="grid grid-cols-[132px_12px_1fr] py-0.5">
+        <div className="grid grid-cols-[120px_10px_1fr] py-0.5">
           <span>Tahun Anggaran</span>
           <span>:</span>
           <span>{selectedSpj.sekolah.tahunAnggaran}</span>
         </div>
-        <div className="grid grid-cols-[132px_12px_1fr] py-0.5">
+        <div className="grid grid-cols-[120px_10px_1fr] py-0.5">
           <span>Nomor Bukti</span>
           <span>:</span>
           <span className="font-mono">{selectedSpj.noBuktiBku}</span>
         </div>
-        <div className="grid grid-cols-[132px_12px_1fr] py-0.5">
+        <div className="grid grid-cols-[120px_10px_1fr] py-0.5">
           <span>Kode Rekening</span>
           <span>:</span>
           <span className="font-mono">{selectedSpj.kodeRekening}</span>
         </div>
-        <div className="mt-1.5 border-b border-dashed border-slate-800" />
+        <div className="mt-1 border-b border-dashed border-slate-800" />
       </div>
 
       {/* Rincian Pembayaran dengan Garis Putus-putus */}
-      <div className="mt-6 space-y-3.5 text-[13px] leading-relaxed">
-        <div className="grid grid-cols-[164px_14px_1fr] items-start">
+      <div
+        className={`${
+          compact ? 'mt-2.5 space-y-1.5 text-[11.5px] leading-snug' : 'mt-6 space-y-3.5 text-[13px] leading-relaxed'
+        }`}
+      >
+        <div className="grid grid-cols-[150px_12px_1fr] items-start">
           <span>Telah terima dari</span>
           <span>:</span>
           <div className="border-b border-dashed border-slate-800 pb-0.5">
             Bendahara BOS {selectedSpj.sekolah.namaSekolah}
           </div>
         </div>
-        <div className="grid grid-cols-[164px_14px_1fr] items-start">
+        <div className="grid grid-cols-[150px_12px_1fr] items-start">
           <span>Uang sejumlah</span>
           <span>:</span>
           <div className="border-b border-dashed border-slate-800 pb-0.5 font-bold italic">
             {selectedSpj.terbilang}
           </div>
         </div>
-        <div className="grid grid-cols-[164px_14px_1fr] items-start">
+        <div className="grid grid-cols-[150px_12px_1fr] items-start">
           <span>Untuk Pembayaran</span>
           <span>:</span>
-          <div className="border-b border-dashed border-slate-800 pb-1">
+          <div className="border-b border-dashed border-slate-800 pb-0.5">
             {selectedSpj.uraianKegiatan}
           </div>
         </div>
       </div>
 
       {/* Kotak Jajar Genjang Nominal Rupiah */}
-      <div className="mt-6 flex items-center text-[13px]">
-        <span className="w-[100px] shrink-0">Terbilang</span>
-        <span className="w-[18px] shrink-0">:</span>
-        <div className="ml-1 inline-block -skew-x-12 border-[1.5px] border-slate-950 px-7 py-1.5">
-          <span className="inline-block skew-x-12 text-base font-bold italic tabular-nums text-slate-950">
+      <div className={`${compact ? 'mt-3 text-xs' : 'mt-6 text-[13px]'} flex items-center`}>
+        <span className="w-[96px] shrink-0">Terbilang</span>
+        <span className="w-[16px] shrink-0">:</span>
+        <div
+          className={`ml-1 inline-block -skew-x-12 border-[1.5px] border-slate-950 ${
+            compact ? 'px-5 py-1' : 'px-7 py-1.5'
+          }`}
+        >
+          <span
+            className={`inline-block skew-x-12 font-bold italic tabular-nums text-slate-950 ${
+              compact ? 'text-sm' : 'text-base'
+            }`}
+          >
             {formatRupiahDot(selectedSpj.jumlahBruto)}
           </span>
         </div>
       </div>
 
       {/* Blok Tanda Tangan 3 Kolom */}
-      <div className="mt-10 grid grid-cols-1 gap-6 text-[13px] sm:grid-cols-3">
-        <div className="sm:pt-6">
+      <div
+        className={`${
+          compact ? 'mt-4 gap-4 text-[11px]' : 'mt-10 gap-6 text-[13px]'
+        } grid grid-cols-1 sm:grid-cols-3`}
+      >
+        <div className={compact ? 'sm:pt-3' : 'sm:pt-6'}>
           <p>Setuju bayar</p>
           <p>
             {/UPT/i.test(selectedSpj.sekolah.namaSekolah)
               ? 'Kepala UPT,'
               : 'Kepala Sekolah,'}
           </p>
-          <div className="my-2 h-16" />
+          <div className={compact ? 'my-1 h-9' : 'my-2 h-16'} />
           <p className="inline-block border-b border-slate-950 font-bold">
             {selectedSpj.sekolah.namaKepalaSekolah}
           </p>
-          <p className="mt-0.5 text-xs">
+          <p className={`mt-0.5 ${compact ? 'text-[10px]' : 'text-xs'}`}>
             NIP. {selectedSpj.sekolah.nipKepalaSekolah}
           </p>
         </div>
 
-        <div className="sm:pt-6">
+        <div className={compact ? 'sm:pt-3' : 'sm:pt-6'}>
           <p>
             Lunas Bayar :{' '}
             {formatTanggalSlash(
@@ -260,36 +319,39 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
             )}
           </p>
           <p>Bendahara BOSP,</p>
-          <div className="my-2 h-16" />
+          <div className={compact ? 'my-1 h-9' : 'my-2 h-16'} />
           <p className="inline-block border-b border-slate-950 font-bold">
             {selectedSpj.sekolah.namaBendahara}
           </p>
-          <p className="mt-0.5 text-xs">NIP. {selectedSpj.sekolah.nipBendahara}</p>
+          <p className={`mt-0.5 ${compact ? 'text-[10px]' : 'text-xs'}`}>
+            NIP. {selectedSpj.sekolah.nipBendahara}
+          </p>
         </div>
 
         <div>
-          <p className="mb-1">
+          <p className="mb-0.5">
             {(
               selectedSpj.sekolah.kecamatan ||
               selectedSpj.sekolah.kabupaten.replace(/^Kab\.\s*/i, '')
             ).replace(/^(Kecamatan|Kec\.)\s+/i, '')}
             , {formatTanggalSlash(selectedSpj.tanggalKuitansi)}
           </p>
-          <p className="mt-4">Yang Menerima,</p>
-          <div className="my-2 h-16" />
-          <p className="w-44 border-b border-dashed border-slate-800 pb-0.5 text-xs font-semibold text-slate-900">
+          <p className={compact ? 'mt-2' : 'mt-4'}>Yang Menerima,</p>
+          <div className={compact ? 'my-1 h-9' : 'my-2 h-16'} />
+          <p className="w-40 border-b border-dashed border-slate-800 pb-0.5 text-[11px] font-semibold text-slate-900">
             {selectedSpj.penerima}
           </p>
         </div>
       </div>
 
       {/* Catatan Ringkas Pajak */}
-      {selectedSpj.ppn +
-        selectedSpj.pph21 +
-        selectedSpj.pph22 +
-        selectedSpj.pph23 +
-        (selectedSpj.ppd || 0) >
-        0 && (
+      {!compact &&
+        selectedSpj.ppn +
+          selectedSpj.pph21 +
+          selectedSpj.pph22 +
+          selectedSpj.pph23 +
+          (selectedSpj.ppd || 0) >
+          0 && (
         <div className="mt-8 border-t border-slate-200 pt-3 font-mono text-[10px] text-slate-500">
           <p>
             Potongan Pajak:{' '}
@@ -467,17 +529,21 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
         </div>
 
         {/* Printable A4 Sheet Preview */}
-        <article className="print-sheet rounded-xl border border-slate-200 bg-white p-8 shadow-sm sm:p-12">
+        <article
+          className={`print-sheet rounded-xl border border-slate-200 bg-white shadow-sm ${
+            isCombined ? 'p-6 sm:p-8' : 'p-8 sm:p-12'
+          }`}
+        >
           {/* Kop Surat Resmi Sekolah */}
           {(activeDocTab === 'kuitansi' ||
             activeDocTab === 'bast' ||
             activeDocTab === 'nota_pesanan' ||
             activeDocTab === 'kuitansi_faktur' ||
             (activeDocTab === 'faktur' && effectiveFakturFormat !== 'faktur_belanja')) &&
-            renderKopSuratHeader()}
+            renderKopSuratHeader(isCombined)}
 
           {(activeDocTab === 'kuitansi' || activeDocTab === 'kuitansi_faktur') &&
-            renderKuitansiBody()}
+            renderKuitansiBody(isCombined)}
 
           {activeDocTab === 'bast' && (
             <div className="mt-6 space-y-5 text-sm">
@@ -687,15 +753,12 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
 
           {(activeDocTab === 'faktur' || activeDocTab === 'kuitansi_faktur') && (
             <div
-              className={`space-y-5 text-sm text-slate-900 ${
-                activeDocTab === 'kuitansi_faktur'
-                  ? 'mt-10 border-t-2 border-dashed border-slate-300 pt-8 print:mt-0 print:border-none print:pt-0 print:break-before-page'
-                  : ''
+              className={`text-slate-900 ${
+                isCombined
+                  ? 'mt-5 space-y-3 border-t border-slate-900 pt-4 text-xs'
+                  : 'space-y-5 text-sm'
               }`}
             >
-              {activeDocTab === 'kuitansi_faktur' &&
-                effectiveFakturFormat !== 'faktur_belanja' &&
-                renderKopSuratHeader()}
               {/* Switcher Format Faktur (tidak tercetak saat print PDF) */}
               <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                 <span className="font-medium text-slate-600">Format Faktur / Daftar:</span>
@@ -890,16 +953,22 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">
+                      <div
+                        className={`grid grid-cols-1 sm:grid-cols-2 ${
+                          isCombined ? 'gap-4 pt-2' : 'gap-6 pt-4'
+                        }`}
+                      >
                         {renderSignatureSlot(
                           'Mengetahui / Setuju Bayar, Kepala Sekolah,',
                           selectedSpj.sekolah.namaKepalaSekolah,
-                          selectedSpj.sekolah.nipKepalaSekolah
+                          selectedSpj.sekolah.nipKepalaSekolah,
+                          isCombined
                         )}
                         {renderSignatureSlot(
                           `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP,`,
                           selectedSpj.sekolah.namaBendahara,
-                          selectedSpj.sekolah.nipBendahara
+                          selectedSpj.sekolah.nipBendahara,
+                          isCombined
                         )}
                       </div>
                     </div>
@@ -1051,16 +1120,22 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">
+                      <div
+                        className={`grid grid-cols-1 sm:grid-cols-2 ${
+                          isCombined ? 'gap-4 pt-2' : 'gap-6 pt-4'
+                        }`}
+                      >
                         {renderSignatureSlot(
                           'Mengetahui / KPA, Kepala Sekolah,',
                           selectedSpj.sekolah.namaKepalaSekolah,
-                          selectedSpj.sekolah.nipKepalaSekolah
+                          selectedSpj.sekolah.nipKepalaSekolah,
+                          isCombined
                         )}
                         {renderSignatureSlot(
                           `Lunas Bayar ${formatTanggalSlash(tanggalDoc)}, Bendahara BOSP,`,
                           selectedSpj.sekolah.namaBendahara,
-                          selectedSpj.sekolah.nipBendahara
+                          selectedSpj.sekolah.nipBendahara,
+                          isCombined
                         )}
                       </div>
                     </div>
@@ -1193,6 +1268,19 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                           </tr>
                         ))}
                       </tbody>
+                      <tfoot>
+                        <tr className="bg-slate-50 font-bold text-slate-950">
+                          <td
+                            colSpan={5}
+                            className="border border-slate-300 px-3 py-2 text-right"
+                          >
+                            TOTAL NILAI TRANSAKSI
+                          </td>
+                          <td className="border border-slate-300 px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                            {formatRupiah(selectedSpj.jumlahBruto)}
+                          </td>
+                        </tr>
+                      </tfoot>
                     </table>
                   </div>
 
@@ -1290,19 +1378,21 @@ export const SpjDocumentPreview: React.FC<SpjDocumentPreviewProps> = ({
                     </div>
                   </div>
 
-                  {/* Blok Tanda Tangan Faktur */}
-                  <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">
-                    {renderSignatureSlot(
-                      'Penerima / Bendahara BOSP,',
-                      selectedSpj.sekolah.namaBendahara,
-                      selectedSpj.sekolah.nipBendahara
-                    )}
-                    {renderSignatureSlot(
-                      'Hormat Kami / Penyedia,',
-                      selectedSpj.penerima,
-                      '-'
-                    )}
-                  </div>
+                  {/* Blok Tanda Tangan Faktur (hanya pada tab Faktur terpisah; pada Kuitansi+Faktur tanda tangan sudah di Kuitansi atas) */}
+                  {!isCombined && (
+                    <div className="grid grid-cols-1 gap-6 pt-4 sm:grid-cols-2">
+                      {renderSignatureSlot(
+                        'Penerima / Bendahara BOSP,',
+                        selectedSpj.sekolah.namaBendahara,
+                        selectedSpj.sekolah.nipBendahara
+                      )}
+                      {renderSignatureSlot(
+                        'Hormat Kami / Penyedia,',
+                        selectedSpj.penerima,
+                        '-'
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>
