@@ -45,7 +45,7 @@ interface GoogleDriveExportModalProps {
   onClose: () => void;
   spjList: SpjDocumentPackage[];
   activeSpj?: SpjDocumentPackage | null;
-  activeDocTab?: 'kuitansi' | 'bast' | 'nota_pesanan' | 'faktur';
+  activeDocTab?: 'kuitansi' | 'bast' | 'nota_pesanan' | 'faktur' | 'kuitansi_faktur';
   activeFakturFormat?: FakturFormat;
   defaultScope?: DriveExportScope;
   onSavePdfArchive?: (
@@ -55,11 +55,15 @@ interface GoogleDriveExportModalProps {
   ) => Promise<void>;
 }
 
-const DOC_TAB_LABELS: Record<'kuitansi' | 'bast' | 'nota_pesanan' | 'faktur', string> = {
+const DOC_TAB_LABELS: Record<
+  'kuitansi' | 'bast' | 'nota_pesanan' | 'faktur' | 'kuitansi_faktur',
+  string
+> = {
   kuitansi: 'Kuitansi',
   bast: 'Berita Acara (BAST)',
   nota_pesanan: 'Nota Pesanan',
   faktur: 'Faktur / Daftar Penerimaan',
+  kuitansi_faktur: 'Kuitansi + Faktur (Gabungan)',
 };
 
 export const GoogleDriveExportModal: React.FC<GoogleDriveExportModalProps> = ({

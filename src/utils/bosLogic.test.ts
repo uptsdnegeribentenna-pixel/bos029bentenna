@@ -1106,4 +1106,31 @@ test('Manual PPh and PPD tax inputs auto-sum accurately, persist across edits, a
   assert.equal(switchedAuto.transaction?.jumlahNetto, 2955000);
 });
 
+test('Nota Pesanan PDF and combined Kuitansi + Faktur PDF build cleanly', async () => {
+  const { createInitialAppState } = await import('../data/seedData');
+  const { buildSpjPdf } = await import('./pdfGenerator');
+
+  const initial = createInitialAppState();
+  const baseSpj = initial.spjPackages[0];
+  const safeCode = baseSpj.noBuktiBku.replace(/[^a-zA-Z0-9_-]/g, '-');
+
+  const notaRes = await buildSpjPdf(baseSpj, 'nota_pesanan');
+  assert.equal(notaRes.fileName, `NOTA_PESANAN-${safeCode}.pdf`);
+  assert.ok(notaRes.base64.length > 500);
+
+  const combinedRes = await buildSpjPdf(baseSpj, 'kuitansi_faktur', {
+    fakturFormat: 'faktur_belanja',
+  });
+  assert.equal(combinedRes.fileName, `KUITANSI-FAKTUR-${safeCode}.pdf`);
+  assert.ok(combinedRes.doc.getNumberOfPages() >= 2);
+  assert.ok(combinedRes.base64.length > 500);
+
+  const combinedHonor = await buildSpjPdf(baseSpj, 'kuitansi_faktur', {
+    fakturFormat: 'honorarium',
+  });
+  assert.equal(combinedHonor.fileName, `KUITANSI-DAFTAR-HONORARIUM-${safeCode}.pdf`);
+  assert.ok(combinedHonor.doc.getNumberOfPages() >= 2);
+});
+
+
 

@@ -14,7 +14,13 @@ import {
   terbilang,
 } from './bosLogic';
 
-export type SpjDocType = 'nota_pesanan' | 'faktur' | 'bast' | 'kuitansi' | 'paket_lengkap';
+export type SpjDocType =
+  | 'nota_pesanan'
+  | 'faktur'
+  | 'bast'
+  | 'kuitansi'
+  | 'kuitansi_faktur'
+  | 'paket_lengkap';
 
 // Standar margin cetak 2,54 cm = 25,4 mm pada seluruh sisi halaman
 export const PDF_MARGIN_MM = 25.4;
@@ -115,7 +121,8 @@ async function drawKopSurat(doc: jsPDF, spj: SpjDocumentPackage): Promise<number
 function drawItemsTable(
   doc: jsPDF,
   spj: SpjDocumentPackage,
-  startY: number
+  startY: number,
+  variant: 'default' | 'nota_pesanan' = 'default'
 ): number {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -123,14 +130,23 @@ function drawItemsTable(
   const contentWidth = pageWidth - PDF_MARGIN_MM * 2; // 159.2 mm pada A4
   const maxContentBottomY = pageHeight - PDF_MARGIN_MM - 22;
 
-  const cols = [
-    { label: 'No', x: leftX, w: 8, align: 'center' as const },
-    { label: 'Uraian Barang / Jasa', x: leftX + 8, w: 54.2, align: 'left' as const },
-    { label: 'Spesifikasi', x: leftX + 62.2, w: 31, align: 'left' as const },
-    { label: 'Vol', x: leftX + 93.2, w: 18, align: 'center' as const },
-    { label: 'Harga Satuan', x: leftX + 111.2, w: 24, align: 'right' as const },
-    { label: 'Jumlah', x: leftX + 135.2, w: 24, align: 'right' as const },
-  ];
+  const isNotaPesanan = variant === 'nota_pesanan';
+  const cols = isNotaPesanan
+    ? [
+        { label: 'No', x: leftX, w: 8, align: 'center' as const },
+        { label: 'Nama Barang / Jasa', x: leftX + 8, w: 66.2, align: 'left' as const },
+        { label: 'Spesifikasi', x: leftX + 74.2, w: 38, align: 'left' as const },
+        { label: 'Vol', x: leftX + 112.2, w: 20, align: 'center' as const },
+        { label: 'Jumlah', x: leftX + 132.2, w: 27, align: 'right' as const },
+      ]
+    : [
+        { label: 'No', x: leftX, w: 8, align: 'center' as const },
+        { label: 'Uraian Barang / Jasa', x: leftX + 8, w: 54.2, align: 'left' as const },
+        { label: 'Spesifikasi', x: leftX + 62.2, w: 31, align: 'left' as const },
+        { label: 'Vol', x: leftX + 93.2, w: 18, align: 'center' as const },
+        { label: 'Harga Satuan', x: leftX + 111.2, w: 24, align: 'right' as const },
+        { label: 'Jumlah', x: leftX + 135.2, w: 24, align: 'right' as const },
+      ];
 
   const drawTableHeader = (headerY: number) => {
     doc.setFillColor(241, 245, 249);
@@ -186,8 +202,12 @@ function drawItemsTable(
     doc.text(specLines, cols[2].x + 2, y + 4.8);
     doc.setTextColor(15, 23, 42);
     doc.text(volLines, cols[3].x + cols[3].w / 2, y + 4.8, { align: 'center' });
-    doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 2, y + 5, { align: 'right' });
-    doc.text(formatRupiah(item.jumlah), cols[5].x + cols[5].w - 2, y + 5, { align: 'right' });
+    if (isNotaPesanan) {
+      doc.text(formatRupiah(item.jumlah), cols[4].x + cols[4].w - 2, y + 5, { align: 'right' });
+    } else {
+      doc.text(formatRupiah(item.hargaSatuan), cols[4].x + cols[4].w - 2, y + 5, { align: 'right' });
+      doc.text(formatRupiah(item.jumlah), cols[5].x + cols[5].w - 2, y + 5, { align: 'right' });
+    }
 
     y += rowHeight;
   });
@@ -203,8 +223,13 @@ function drawItemsTable(
   doc.rect(leftX, y, contentWidth, 8, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.8);
-  doc.text('TOTAL NILAI TRANSAKSI', cols[4].x + cols[4].w - 2, y + 5.3, { align: 'right' });
-  doc.text(formatRupiah(spj.jumlahBruto), cols[5].x + cols[5].w - 2, y + 5.3, { align: 'right' });
+  if (isNotaPesanan) {
+    doc.text('TOTAL PESANAN', cols[3].x + cols[3].w - 2, y + 5.3, { align: 'right' });
+    doc.text(formatRupiah(spj.jumlahBruto), cols[4].x + cols[4].w - 2, y + 5.3, { align: 'right' });
+  } else {
+    doc.text('TOTAL NILAI TRANSAKSI', cols[4].x + cols[4].w - 2, y + 5.3, { align: 'right' });
+    doc.text(formatRupiah(spj.jumlahBruto), cols[5].x + cols[5].w - 2, y + 5.3, { align: 'right' });
+  }
 
   return y + 11;
 }
@@ -277,7 +302,7 @@ async function renderNotaPesananPage(doc: jsPDF, spj: SpjDocumentPackage) {
   );
 
   y += 9.5;
-  y = drawItemsTable(doc, spj, y);
+  y = drawItemsTable(doc, spj, y, 'nota_pesanan');
 
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(8.3);
@@ -1229,6 +1254,10 @@ export async function buildSpjPdf(
     await renderBastPage(doc, spj);
   } else if (kind === 'kuitansi') {
     await renderKuitansiPage(doc, spj);
+  } else if (kind === 'kuitansi_faktur') {
+    await renderKuitansiPage(doc, spj);
+    doc.addPage('a4', 'portrait');
+    await renderFakturPage(doc, spj, fmt);
   } else {
     await renderNotaPesananPage(doc, spj);
     doc.addPage('a4', 'portrait');
@@ -1249,9 +1278,11 @@ export async function buildSpjPdf(
   const fileName =
     kind === 'paket_lengkap'
       ? `SPJ-Lengkap-${safeCode}.pdf`
-      : kind === 'faktur'
-        ? `${fakturFilePrefix}-${safeCode}.pdf`
-        : `${kind.toUpperCase()}-${safeCode}.pdf`;
+      : kind === 'kuitansi_faktur'
+        ? `KUITANSI-${fakturFilePrefix}-${safeCode}.pdf`
+        : kind === 'faktur'
+          ? `${fakturFilePrefix}-${safeCode}.pdf`
+          : `${kind.toUpperCase()}-${safeCode}.pdf`;
   const dataUri = doc.output('datauristring');
   const base64 = dataUri.split(',')[1] || '';
 
