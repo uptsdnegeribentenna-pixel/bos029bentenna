@@ -56,7 +56,7 @@ const CORE_CAPABILITIES: Array<{
     description:
       'Setiap transaksi menghasilkan satu paket dokumen SPJ terpadu yang terdiri dari Kuitansi, Berita Acara Serah Terima (BAST), Nota Pesanan, dan Faktur.',
     detail:
-      'Mendukung format Faktur Belanja Toko/Penyedia, Daftar Penerimaan Honorarium, serta Daftar Penerimaan SPPD dengan ukuran A4 margin 2,54 cm dan ruang tanda tangan basah.',
+      'Mendukung format Faktur Belanja Toko/Penyedia, Daftar Penerimaan Honorarium, serta Daftar Penerimaan SPPD dengan ukuran F4 (215 × 330 mm) margin 2,54 cm dan ruang tanda tangan basah.',
     icon: <Printer className="h-5 w-5 text-teal-700" />,
   },
   {

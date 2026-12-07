@@ -24,11 +24,14 @@
 
 @media print {
   @page {
-    size: A4;
+    size: 215mm 330mm;
     margin: 2.54cm;
   }
   body {
     background-color: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   .no-print {
     display: none !important;
@@ -40,5 +43,10 @@
     padding: 0 !important;
     width: 100% !important;
     max-width: none !important;
+    color: #000000 !important;
+  }
+  .print-sheet *:not(.no-print):not(.no-print *) {
+    color: #000000 !important;
+    border-color: #000000 !important;
   }
 }

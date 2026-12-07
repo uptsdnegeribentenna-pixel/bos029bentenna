@@ -1106,16 +1106,19 @@ test('Manual PPh and PPD tax inputs auto-sum accurately, persist across edits, a
   assert.equal(switchedAuto.transaction?.jumlahNetto, 2955000);
 });
 
-test('Nota Pesanan PDF and combined Kuitansi + Faktur PDF build cleanly on a single sheet', async () => {
+test('Nota Pesanan PDF and combined Kuitansi + Faktur PDF build cleanly on a single F4 sheet', async () => {
   const { createInitialAppState } = await import('../data/seedData');
-  const { buildSpjPdf } = await import('./pdfGenerator');
+  const { buildSpjPdf, PDF_PAGE_SIZE_F4 } = await import('./pdfGenerator');
 
+  assert.deepEqual(PDF_PAGE_SIZE_F4, [215, 330]);
   const initial = createInitialAppState();
   const baseSpj = initial.spjPackages[0];
   const safeCode = baseSpj.noBuktiBku.replace(/[^a-zA-Z0-9_-]/g, '-');
 
   const notaRes = await buildSpjPdf(baseSpj, 'nota_pesanan');
   assert.equal(notaRes.fileName, `NOTA_PESANAN-${safeCode}.pdf`);
+  assert.equal(Math.round(notaRes.doc.internal.pageSize.getWidth()), 215);
+  assert.equal(Math.round(notaRes.doc.internal.pageSize.getHeight()), 330);
   assert.ok(notaRes.base64.length > 500);
 
   const combinedRes = await buildSpjPdf(baseSpj, 'kuitansi_faktur', {
@@ -1123,6 +1126,8 @@ test('Nota Pesanan PDF and combined Kuitansi + Faktur PDF build cleanly on a sin
   });
   assert.equal(combinedRes.fileName, `KUITANSI-FAKTUR-${safeCode}.pdf`);
   assert.equal(combinedRes.doc.getNumberOfPages(), 1);
+  assert.equal(Math.round(combinedRes.doc.internal.pageSize.getWidth()), 215);
+  assert.equal(Math.round(combinedRes.doc.internal.pageSize.getHeight()), 330);
   assert.ok(combinedRes.base64.length > 500);
 
   const combinedHonor = await buildSpjPdf(baseSpj, 'kuitansi_faktur', {
